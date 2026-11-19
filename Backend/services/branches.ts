@@ -67,6 +67,7 @@ export const getGlobalAverage = async (): Promise<number> => {
 	return data?.moyenne_totale ?? 0;
 };
 
+
 export const getLatestBranches = async (limit: number = 2) => {
 	const { data } = await supabase
 		.from("branches")
@@ -74,15 +75,24 @@ export const getLatestBranches = async (limit: number = 2) => {
 		.order("created_at", { ascending: false })
 		.limit(limit);
 
-	if (!data) return [];
+	if (!data || data.length === 0) return [];
 
-	return await Promise.all(
-		data.map(async (b) => {
-			const avg = await getBranchAverage(b.id);
-			return { ...b, average: avg || 0 };
-		}),
+	const branchIds = data.map((b) => b.id);
+	const { data: averages } = await supabase
+		.from("moyenne_branches")
+		.select("branch_id, moyenne_globale")
+		.in("branch_id", branchIds);
+
+	const avgMap = new Map(
+		averages?.map((a) => [a.branch_id, a.moyenne_globale]) || [],
 	);
+
+	return data.map((b) => ({
+		...b,
+		average: avgMap.get(b.id) || 0,
+	}));
 };
+
 
 export const fetchBranchesWithData = async () => {
 	const { data: rawBranches, error } = await supabase
@@ -91,18 +101,35 @@ export const fetchBranchesWithData = async () => {
 		.order("name", { ascending: true });
 
 	if (error) throw error;
-	if (!rawBranches) return [];
+	if (!rawBranches || rawBranches.length === 0) return [];
 
-	return await Promise.all(
-		rawBranches.map(async (b) => {
-			const [avg, trend] = await Promise.all([
-				getBranchAverage(b.id),
-				getBranchTrend(b.id),
-			]);
-			return { ...b, average: avg || 0, trend: trend || 0 };
-		}),
+	const branchIds = rawBranches.map((b) => b.id);
+
+	const [{ data: averages }, { data: trends }] = await Promise.all([
+		supabase
+			.from("moyenne_branches")
+			.select("branch_id, moyenne_globale")
+			.in("branch_id", branchIds),
+		supabase
+			.from("branche_tendances")
+			.select("branch_id, tendance")
+			.in("branch_id", branchIds),
+	]);
+
+	const avgMap = new Map(
+		averages?.map((a) => [a.branch_id, a.moyenne_globale]) || [],
 	);
+	const trendMap = new Map(
+		trends?.map((t) => [t.branch_id, t.tendance]) || [],
+	);
+
+	return rawBranches.map((b) => ({
+		...b,
+		average: avgMap.get(b.id) || 0,
+		trend: trendMap.get(b.id) || 0,
+	}));
 };
+
 
 export const getBranchDetails = async (branchName: string) => {
 	const { data: branch } = await supabase
@@ -124,14 +151,31 @@ export const getBranchDetails = async (branchName: string) => {
 			.order("created_at", { ascending: false }),
 	]);
 
-	const notesWithAverages = notesData
-		? await Promise.all(
-				notesData.map(async (n) => ({
-					...n,
-					displayNote: n.is_group ? await getSeriesAverage(n.id) : n.value,
-				})),
-			)
-		: [];
+	if (!notesData || notesData.length === 0) {
+		return {
+			branch: { ...branch, average: avg || 0, trend: trend || 0 },
+			notes: [],
+		};
+	}
+
+	const groupIds = notesData.filter((n) => n.is_group).map((n) => n.id);
+	let seriesMap = new Map<string, number>();
+
+	if (groupIds.length > 0) {
+		const { data: seriesAverages } = await supabase
+			.from("moyennes_series")
+			.select("parent_id, moyenne_serie")
+			.in("parent_id", groupIds);
+
+		seriesMap = new Map(
+			seriesAverages?.map((s) => [s.parent_id, s.moyenne_serie]) || [],
+		);
+	}
+
+	const notesWithAverages = notesData.map((n) => ({
+		...n,
+		displayNote: n.is_group ? (seriesMap.get(n.id) ?? null) : n.value,
+	}));
 
 	return {
 		branch: { ...branch, average: avg || 0, trend: trend || 0 },
@@ -218,50 +262,57 @@ export const linkBranchesToGroup = async (
 	return true;
 };
 
+
 export const fetchCustomGroupsWithData = async (userId: string) => {
 	const { data: groups, error: groupError } = await supabase
 		.from("custom_groups")
-		.select("*")
+		.select("*, group_branches(branch_id)")
 		.eq("user_id", userId);
 
 	if (groupError) throw groupError;
-	if (!groups) return [];
+	if (!groups || groups.length === 0) return [];
 
-	return await Promise.all(
-		groups.map(async (group) => {
-			const { data: links } = await supabase
-				.from("group_branches")
-				.select("branch_id")
-				.eq("group_id", group.id);
-
-			const branchIds = links?.map((l) => l.branch_id) || [];
-			if (branchIds.length === 0) {
-				return { ...group, branches: [], average: 0 };
-			}
-
-			const { data: averagesData } = await supabase
-				.from("moyenne_branches")
-				.select("branch_id, moyenne_globale")
-				.in("branch_id", branchIds);
-
-			const validAverages =
-				averagesData?.filter(
-					(b) => b.moyenne_globale && b.moyenne_globale > 0,
-				) || [];
-
-			const totalPoints = validAverages.reduce(
-				(acc, b) => acc + b.moyenne_globale,
-				0,
-			);
-			const average =
-				validAverages.length > 0 ? totalPoints / validAverages.length : 0;
-
-			return {
-				...group,
-				branches: branchIds.map((id) => ({ id })),
-				total_points: totalPoints,
-				average,
-			};
-		}),
+	const allBranchIds = Array.from(
+		new Set(
+			groups.flatMap(
+				(g: any) => g.group_branches?.map((l: any) => l.branch_id) || [],
+			),
+		),
 	);
+
+	let avgMap = new Map<string, number>();
+	if (allBranchIds.length > 0) {
+		const { data: averagesData } = await supabase
+			.from("moyenne_branches")
+			.select("branch_id, moyenne_globale")
+			.in("branch_id", allBranchIds);
+
+		avgMap = new Map(
+			averagesData?.map((a) => [a.branch_id, a.moyenne_globale]) || [],
+		);
+	}
+
+	return groups.map((group: any) => {
+		const branchIds: string[] =
+			group.group_branches?.map((l: any) => l.branch_id) || [];
+
+		if (branchIds.length === 0) {
+			return { ...group, branches: [], average: 0 };
+		}
+
+		const validAverages = branchIds
+			.map((id) => avgMap.get(id))
+			.filter((val): val is number => typeof val === "number" && val > 0);
+
+		const totalPoints = validAverages.reduce((acc, val) => acc + val, 0);
+		const average =
+			validAverages.length > 0 ? totalPoints / validAverages.length : 0;
+
+		return {
+			...group,
+			branches: branchIds.map((id) => ({ id })),
+			total_points: totalPoints,
+			average,
+		};
+	});
 };

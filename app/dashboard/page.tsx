@@ -57,7 +57,7 @@ export default function Dashboard() {
                         <NotesDashboard />
                     </Link>
 
-                    <Link href="/graph" className="col-span-3 w-full h-full min-h-0">
+                    <Link href="/graph" className="col-span-3 block w-full h-full min-h-0 overflow-hidden">
                         <GraphDashboard />
                     </Link>
 

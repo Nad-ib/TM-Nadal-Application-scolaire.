@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import Script from "next/script";
 import "./globals.css";
 import XpTracker from "@/components/XpTracker";
 import { Analytics } from '@vercel/analytics/next';
@@ -30,6 +31,13 @@ export default function RootLayout({
             className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
         >
             <body className="min-h-full flex flex-col bg-slate-50/30 text-slate-900">
+                {process.env.NODE_ENV === "development" && (
+                    <Script
+                        src="https://unpkg.com/react-scan/dist/auto.global.js"
+                        crossOrigin="anonymous"
+                        strategy="beforeInteractive"
+                    />
+                )}
                 <XpTracker />
                 {children}
                 <Analytics /> 
