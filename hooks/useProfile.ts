@@ -1,30 +1,29 @@
-import { useState, useEffect } from "react";
+import useSWR from "swr";
 import { supabase } from "@/Backend/lib/supabase";
+import { useAuth } from "@/context/AuthContext";
 
 export function useProfile() {
-	const [name, setName] = useState("Utilisateur");
-	const [avatarUrl, setAvatarUrl] = useState("/buisnessman.svg");
+    const { user } = useAuth();
 
-	useEffect(() => {
-		async function getProfile() {
-			const {
-				data: { user },
-			} = await supabase.auth.getUser();
-			if (user) {
-				const { data } = await supabase
-					.from("profiles")
-					.select("full_name, avatar_url")
-					.eq("id", user.id)
-					.single();
+    const { data } = useSWR(
+        user ? ["profile", user.id] : null,
+        async () => {
+            const { data } = await supabase
+                .from("profiles")
+                .select("full_name, avatar_url")
+                .eq("id", user!.id)
+                .maybeSingle();
 
-				if (data) {
-					if (data.full_name) setName(data.full_name);
-					if (data.avatar_url) setAvatarUrl(data.avatar_url);
-				}
-			}
-		}
-		getProfile();
-	}, []);
+            return data;
+        },
+        {
+            revalidateOnFocus: false,
+            dedupingInterval: 60000,
+        }
+    );
 
-	return { name, avatarUrl };
+    return {
+        name: data?.full_name || "Utilisateur",
+        avatarUrl: data?.avatar_url || "/buisnessman.svg",
+    };
 }

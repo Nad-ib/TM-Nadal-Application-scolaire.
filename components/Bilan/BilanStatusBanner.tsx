@@ -1,42 +1,49 @@
 "use client";
 
-import { CheckCircle2, AlertTriangle } from "lucide-react";
+import { Check, AlertCircle } from "lucide-react";
 
 interface BilanStatusBannerProps {
     isYearPromoted: boolean;
     branchCount: number;
 }
 
-export default function BilanStatusBanner({ isYearPromoted, branchCount }: BilanStatusBannerProps) {
+export default function BilanStatusBanner({
+    isYearPromoted,
+    branchCount,
+}: BilanStatusBannerProps) {
     return (
-        <div
-            className={`p-6 rounded-3xl border transition-all duration-500 ${
-                isYearPromoted
-                    ? "bg-linear-to-br from-emerald-600 to-teal-700 border-emerald-700 text-white shadow-lg shadow-emerald-900/10"
-                    : "bg-linear-to-br from-slate-900 via-slate-800 to-slate-900 border-slate-950 text-white shadow-lg shadow-slate-900/20"
-            }`}
-        >
-            <div className="flex flex-col gap-4">
-                <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full backdrop-blur-md bg-white/10 border border-white/20">
-                        {branchCount} branches configurées
-                    </span>
-                    <div className="p-2 rounded-xl backdrop-blur-md bg-white/10">
-                        {isYearPromoted ? (
-                            <CheckCircle2 size={20} className="text-emerald-300" />
-                        ) : (
-                            <AlertTriangle size={20} className="text-rose-400" />
-                        )}
-                    </div>
+        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-xs">
+            <div className="flex items-start gap-3.5">
+                <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                        isYearPromoted
+                            ? "bg-emerald-50 text-emerald-600 border border-emerald-100"
+                            : "bg-rose-50 text-rose-600 border border-rose-100"
+                    }`}
+                >
+                    {isYearPromoted ? (
+                        <Check size={20} strokeWidth={2.5} />
+                    ) : (
+                        <AlertCircle size={20} strokeWidth={2.2} />
+                    )}
                 </div>
-                <div>
-                    <h2 className="text-xl font-black tracking-tight">
-                        {isYearPromoted ? "Conditions Remplies 🎉" : "Statut Actuel : Non Promu"}
-                    </h2>
-                    <p className="text-xs mt-1 font-medium leading-relaxed opacity-80">
+
+                <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                        <h2 className="text-base font-bold text-slate-900 tracking-tight">
+                            {isYearPromoted
+                                ? "Promotion validée"
+                                : "Critères pas encore atteints"}
+                        </h2>
+                        <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-md shrink-0 tabular-nums">
+                            {branchCount} {branchCount > 1 ? "branches" : "branche"}
+                        </span>
+                    </div>
+
+                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
                         {isYearPromoted
-                            ? "Félicitations ! Toutes vos règles de passage dynamique sont actuellement validées."
-                            : "Attention, un ou plusieurs critères indispensables ne sont pas validés avec vos moyennes."}
+                            ? "Tes moyennes actuelles remplissent toutes les conditions pour passer l'année."
+                            : "Au moins un critère de promotion n'est pas encore validé avec tes notes actuelles."}
                     </p>
                 </div>
             </div>

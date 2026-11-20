@@ -4,30 +4,35 @@ import { ChevronLeft, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 interface CommunityHeaderProps {
-    activeCount: number;
+	activeCount: number;
 }
 
 export default function CommunityHeader({ activeCount }: CommunityHeaderProps) {
-    const router = useRouter();
+	const router = useRouter();
 
-    return (
-        <div className="flex items-center justify-between w-full py-4 border-b border-slate-200/60 mb-2">
-            <div className="flex items-center gap-3">
-                <button 
-                    onClick={() => router.back()} 
-                    className="p-2.5 bg-white border border-slate-200/80 rounded-xl text-slate-500 shadow-xs hover:text-slate-800 active:scale-95 transition-all cursor-pointer"
-                >
-                    <ChevronLeft size={16} strokeWidth={2.5} />
-                </button>
-                <div className="flex flex-col">
-                    <span className="text-[10px] font-black tracking-widest text-indigo-500 uppercase">Réseau</span>
-                    <h1 className="text-base font-black text-slate-900 tracking-tight -mt-0.5">Communauté</h1>
-                </div>
-            </div>
-            
-            <div className="flex items-center gap-1.5 text-[10px] font-black text-slate-600 bg-slate-100 border border-slate-200/60 px-3 py-1.5 rounded-xl uppercase tracking-wider">
-                <Users size={12} className="text-indigo-500" /> {activeCount} Actifs
-            </div>
-        </div>
-    );
+	return (
+		<header className="flex flex-col gap-4 w-full pt-1 pb-2">
+			<div className="flex items-center justify-between">
+				<button
+					type="button"
+					onClick={() => router.back()}
+					className="inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer -ml-1.5 px-2 py-1 rounded-lg hover:bg-slate-200/50 active:scale-95">
+					<ChevronLeft size={18} strokeWidth={2} />
+					<span>Retour</span>
+				</button>
+
+				<div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-white border border-slate-200/80 px-3 py-1.5 rounded-full">
+					<Users size={13} strokeWidth={2} className="text-slate-400" />
+					<span>{activeCount} actifs</span>
+				</div>
+			</div>
+
+			<div className="flex items-baseline justify-between border-b border-slate-200/70 pb-3.5">
+				<h1 className="text-2xl font-semibold text-slate-900 tracking-tight">
+					Communauté
+				</h1>
+				<span className="text-xs font-medium text-slate-400">Réseau</span>
+			</div>
+		</header>
+	);
 }

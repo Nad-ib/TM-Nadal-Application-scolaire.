@@ -17,11 +17,13 @@ export async function getUserObjectives(userId: string): Promise<UserObjective[]
         .from("user_objectives")
         .select("*")
         .eq("user_id", userId)
-        .neq("group_type", "daily_quest"); 
-        
+        .neq("group_type", "daily_quest");
+
     if (error) throw error;
     return data || [];
 }
+
+export const getDashboardObjectives = getUserObjectives;
 
 export async function deleteObjective(id: string): Promise<void> {
     const { error } = await supabase
@@ -55,35 +57,45 @@ export async function addObjectiveCustom(
     return data;
 }
 
-export function computeLocalObjectiveValue(obj: UserObjective, branches: any[], customGroups: any[]): number {
+export function computeLocalObjectiveValue(
+    obj: UserObjective,
+    branches: any[],
+    customGroups: any[]
+): number {
     const titleText = obj.title || obj.label || "";
     const labelLower = titleText.toLowerCase();
 
     if (labelLower.includes("insuffisante") || labelLower.includes("négatif")) {
-        return branches.reduce((acc, b) => 
-            (b.average > 0 && b.average < 4) ? acc + (4 - b.average) : acc, 0
-        );
+        return branches.reduce((acc, b) => {
+            const avg = Number(b.average) || 0;
+            return avg > 0 && avg < 4 ? acc + (4 - avg) : acc;
+        }, 0);
     }
 
     if (labelLower.includes("somme") || labelLower.includes("total")) {
-        let groupName = labelLower
+        const groupName = labelLower
             .replace(/somme\s*groupe\s*:\s*/g, "")
             .replace(/total\s*/g, "")
             .replace(/\s*groupe/g, "")
             .trim();
 
-        const targetGroup = customGroups.find(g => {
+        const targetGroup = customGroups.find((g) => {
             const gName = g.name.toLowerCase().trim();
-            return gName === groupName || gName.includes(groupName) || groupName.includes(gName);
+            return (
+                gName === groupName ||
+                gName.includes(groupName) ||
+                groupName.includes(gName)
+            );
         });
 
         if (targetGroup) {
-            if (targetGroup.total_points !== undefined && targetGroup.total_points !== null && targetGroup.total_points !== 0) {
-                return targetGroup.total_points;
+            const groupPoints = Number(targetGroup.total_points);
+            if (!isNaN(groupPoints) && groupPoints !== 0) {
+                return groupPoints;
             }
-            
+
             return branches
-                .filter(b => {
+                .filter((b) => {
                     if (b.group_id === targetGroup.id) return true;
                     if (Array.isArray(b.group_ids) && b.group_ids.includes(targetGroup.id)) return true;
                     if (Array.isArray(b.group_branches)) {
@@ -91,34 +103,30 @@ export function computeLocalObjectiveValue(obj: UserObjective, branches: any[], 
                     }
                     return false;
                 })
-                .reduce((acc, b) => acc + (b.average || 0), 0);
+                .reduce((acc, b) => acc + (Number(b.average) || 0), 0);
         }
         return 0;
     }
 
     if (labelLower.includes("groupe :")) {
         const groupName = titleText.replace(/Groupe\s*:\s*/i, "").toLowerCase().trim();
-        const targetGroup = customGroups.find(g => g.name.toLowerCase().trim() === groupName);
-        return targetGroup?.average || 0;
+        const targetGroup = customGroups.find((g) => g.name.toLowerCase().trim() === groupName);
+        return Number(targetGroup?.average) || 0;
     }
 
     if (labelLower.includes("générale") || labelLower.includes("global")) {
-        const validBranches = branches.filter(b => b.average > 0);
+        const validBranches = branches.filter((b) => Number(b.average) > 0);
         if (validBranches.length === 0) return 0;
-        return validBranches.reduce((acc, curr) => acc + curr.average, 0) / validBranches.length;
+        return (
+            validBranches.reduce((acc, curr) => acc + Number(curr.average), 0) /
+            validBranches.length
+        );
     }
 
-    const matchedBranch = branches.find(b => labelLower.includes(b.name.toLowerCase()));
-    if (matchedBranch) return matchedBranch.average || 0;
+    const matchedBranch = branches.find((b) =>
+        labelLower.includes(b.name.toLowerCase())
+    );
+    if (matchedBranch) return Number(matchedBranch.average) || 0;
 
     return Number(obj.current_value) || 0;
-}
-
-export async function getDashboardObjectives(userId: string): Promise<UserObjective[]> {
-    const { data } = await supabase
-        .from("user_objectives")
-        .select("*")
-        .eq("user_id", userId)
-        .neq("group_type", "daily_quest"); 
-    return data || [];
 }

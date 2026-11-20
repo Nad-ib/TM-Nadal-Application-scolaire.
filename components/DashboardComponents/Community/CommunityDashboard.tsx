@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
+import useSWR from "swr";
 import { Trophy } from "lucide-react";
 import { getLeaderboard } from "@/Backend/services/gamification";
 
@@ -14,58 +15,53 @@ interface TopUser {
 }
 
 export default function CommunityDashboard() {
-	const [topUsers, setTopUsers] = useState<TopUser[]>([]);
-	const [loading, setLoading] = useState(true);
-
-	useEffect(() => {
-		async function fetchTopThree() {
-			try {
-				const data = await getLeaderboard();
-				const rawTopThree = data.slice(0, 3);
-				const formattedUsers = rawTopThree.map((user, index) => {
-					const rank = index + 1;
-
-					const pointsFormatted =
-						user.xp >= 1000 ? `${(user.xp / 1000).toFixed(1)}k` : `${user.xp}`;
-
-					let border = "border-slate-300 ring-slate-100/50";
-					let size = "w-8 h-8 text-xs";
-
-					if (rank === 1) {
-						border = "border-amber-400 ring-amber-100/50";
-						size = "w-10 h-10 text-sm";
-					} else if (rank === 3) {
-						border = "border-orange-400 ring-orange-100/50";
-						size = "w-7 h-7 text-[11px]";
-					}
-
-					return {
-						id: user.id,
-						name: user.gamertag || "Anonyme",
-						points: pointsFormatted,
-						border,
-						rank,
-						size,
-					};
-				});
-
-				const poduimOrdered = [];
-				if (formattedUsers[1]) poduimOrdered.push(formattedUsers[1]); 
-				if (formattedUsers[0]) poduimOrdered.push(formattedUsers[0]); 
-				if (formattedUsers[2]) poduimOrdered.push(formattedUsers[2]); 
-
-				setTopUsers(poduimOrdered.length > 0 ? poduimOrdered : formattedUsers);
-			} catch (error) {
-				console.error("Erreur chargement top 3 dashboard:", error);
-			} finally {
-				setLoading(false);
-			}
+	const { data: leaderboard, isLoading } = useSWR(
+		"leaderboard",
+		getLeaderboard,
+		{
+			revalidateOnFocus: false,
+			dedupingInterval: 10000,
 		}
+	);
 
-		fetchTopThree();
-	}, []);
+	const topUsers = useMemo<TopUser[]>(() => {
+		if (!leaderboard || leaderboard.length === 0) return [];
 
-	if (loading) {
+		const formattedUsers = leaderboard.slice(0, 3).map((user, index) => {
+			const rank = index + 1;
+			const pointsFormatted =
+				user.xp >= 1000 ? `${(user.xp / 1000).toFixed(1)}k` : `${user.xp}`;
+
+			let border = "border-slate-300 ring-slate-100/50";
+			let size = "w-8 h-8 text-xs";
+
+			if (rank === 1) {
+				border = "border-amber-400 ring-amber-100/50";
+				size = "w-10 h-10 text-sm";
+			} else if (rank === 3) {
+				border = "border-orange-400 ring-orange-100/50";
+				size = "w-7 h-7 text-[11px]";
+			}
+
+			return {
+				id: user.id,
+				name: user.gamertag || "Anonyme",
+				points: pointsFormatted,
+				border,
+				rank,
+				size,
+			};
+		});
+
+		const podiumOrdered: TopUser[] = [];
+		if (formattedUsers[1]) podiumOrdered.push(formattedUsers[1]);
+		if (formattedUsers[0]) podiumOrdered.push(formattedUsers[0]);
+		if (formattedUsers[2]) podiumOrdered.push(formattedUsers[2]);
+
+		return podiumOrdered.length > 0 ? podiumOrdered : formattedUsers;
+	}, [leaderboard]);
+
+	if (isLoading && leaderboard === undefined) {
 		return (
 			<div className="px-3 py-2.5 flex items-center justify-center bg-white w-full h-full rounded-xl border border-gray-50 text-[10px] font-bold text-gray-400 animate-pulse">
 				Synchro...

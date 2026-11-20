@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { supabase } from "@/Backend/lib/supabase";
+import { useState } from "react";
+import useSWR, { mutate as globalMutate } from "swr";
+import { useAuth } from "@/context/AuthContext";
 import {
     getFullGamificationDashboard,
     getLevelFromXp,
@@ -58,41 +59,44 @@ interface GamificationData {
     allBadges: Badge[];
 }
 
+interface StatsCache {
+    gamiData: GamificationData | null;
+    objectives: Objective[];
+}
+
 export default function Stats() {
+    const { user, loading: authLoading } = useAuth();
     const { name } = useProfile();
-    const [userId, setUserId] = useState<string | undefined>(undefined);
-    const [gamiData, setGamiData] = useState<GamificationData | null>(null);
-    const [objectives, setObjectives] = useState<Objective[]>([]);
-    const [loading, setLoading] = useState(true);
     const [selectedBadge, setSelectedBadge] = useState<Badge | null>(null);
 
-    const loadData = async () => {
-        try {
-            const {
-                data: { user },
-            } = await supabase.auth.getUser();
+    const { data, isLoading, mutate } = useSWR<StatsCache>(
+        user ? ["stats-page", user.id] : null,
+        async () => {
+            await syncStreakObjective(user!.id);
+            const [dashboardData, objectivesData] = await Promise.all([
+                getFullGamificationDashboard(user!.id),
+                getUserObjectives(user!.id),
+            ]);
 
-            if (user) {
-                setUserId(user.id);
-                await syncStreakObjective(user.id);
-                const [dashboardData, objectivesData] = await Promise.all([
-                    getFullGamificationDashboard(user.id),
-                    getUserObjectives(user.id),
-                ]);
-
-                setGamiData(dashboardData);
-                setObjectives(objectivesData as Objective[]);
-            }
-        } catch (error) {
-            console.error("Erreur chargement données globales:", error);
-        } finally {
-            setLoading(false);
+            return {
+                gamiData: dashboardData,
+                objectives: (objectivesData as Objective[]) || [],
+            };
+        },
+        {
+            revalidateOnFocus: false,
+            dedupingInterval: 5000,
         }
-    };
+    );
 
-    useEffect(() => {
-        loadData();
-    }, []);
+    const gamiData = data?.gamiData ?? null;
+    const objectives = data?.objectives ?? [];
+    const loading = authLoading || isLoading;
+
+    const handleRefresh = async () => {
+        await mutate();
+        globalMutate("leaderboard");
+    };
 
     const currentXp = gamiData?.stats?.xp ?? 0;
     const level = getLevelFromXp(currentXp);
@@ -141,9 +145,9 @@ export default function Stats() {
                     weeklyGrowth={weeklyGrowth}
                 />
                 <SpecificObjectives
-                    userId={userId}
+                    userId={user?.id}
                     objectives={objectives}
-                    onRefresh={loadData}
+                    onRefresh={handleRefresh}
                 />
                 <DivisionCard />
                 <TrophyPavilion

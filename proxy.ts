@@ -8,6 +8,17 @@ export async function proxy(request: NextRequest) {
         return NextResponse.next();
     }
 
+    const isPublicPage =
+        url.pathname === "/" || url.pathname === "/register";
+
+    const hasAuthCookie = request.cookies
+        .getAll()
+        .some((cookie) => cookie.name.startsWith("sb-"));
+
+    if (!hasAuthCookie && isPublicPage) {
+        return NextResponse.next();
+    }
+
     let response = NextResponse.next({
         request: {
             headers: request.headers,
@@ -43,10 +54,8 @@ export async function proxy(request: NextRequest) {
         data: { user },
     } = await supabase.auth.getUser();
 
-    const isPublicPage = url.pathname === "/register" || url.pathname === "/";
-
     if (!user && !isPublicPage) {
-        return NextResponse.redirect(new URL("/login", request.url));
+        return NextResponse.redirect(new URL("/", request.url));
     }
 
     if (user && isPublicPage) {

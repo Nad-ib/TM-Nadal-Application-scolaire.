@@ -36,7 +36,8 @@ export const getBranchAverage = async (
 		.select("moyenne_globale")
 		.eq("branch_id", branchId)
 		.maybeSingle();
-	return error ? null : (data?.moyenne_globale ?? null);
+	if (error || data?.moyenne_globale == null) return null;
+	return Number(data.moyenne_globale);
 };
 
 export const getBranchTrend = async (branchId: string): Promise<number> => {
@@ -45,7 +46,7 @@ export const getBranchTrend = async (branchId: string): Promise<number> => {
 		.select("tendance")
 		.eq("branch_id", branchId)
 		.maybeSingle();
-	return data?.tendance ?? 0;
+	return data?.tendance != null ? Number(data.tendance) : 0;
 };
 
 export const getSeriesAverage = async (
@@ -56,7 +57,8 @@ export const getSeriesAverage = async (
 		.select("moyenne_serie")
 		.eq("parent_id", seriesId)
 		.maybeSingle();
-	return error ? null : (data?.moyenne_serie ?? null);
+	if (error || data?.moyenne_serie == null) return null;
+	return Number(data.moyenne_serie);
 };
 
 export const getGlobalAverage = async (): Promise<number> => {
@@ -64,9 +66,8 @@ export const getGlobalAverage = async (): Promise<number> => {
 		.from("moyenne_generale")
 		.select("moyenne_totale")
 		.maybeSingle();
-	return data?.moyenne_totale ?? 0;
+	return data?.moyenne_totale != null ? Number(data.moyenne_totale) : 0;
 };
-
 
 export const getLatestBranches = async (limit: number = 2) => {
 	const { data } = await supabase
@@ -84,15 +85,14 @@ export const getLatestBranches = async (limit: number = 2) => {
 		.in("branch_id", branchIds);
 
 	const avgMap = new Map(
-		averages?.map((a) => [a.branch_id, a.moyenne_globale]) || [],
+		averages?.map((a) => [a.branch_id, Number(a.moyenne_globale)]) || [],
 	);
 
 	return data.map((b) => ({
 		...b,
-		average: avgMap.get(b.id) || 0,
+		average: avgMap.get(b.id) ?? 0,
 	}));
 };
-
 
 export const fetchBranchesWithData = async () => {
 	const { data: rawBranches, error } = await supabase
@@ -117,19 +117,18 @@ export const fetchBranchesWithData = async () => {
 	]);
 
 	const avgMap = new Map(
-		averages?.map((a) => [a.branch_id, a.moyenne_globale]) || [],
+		averages?.map((a) => [a.branch_id, Number(a.moyenne_globale)]) || [],
 	);
 	const trendMap = new Map(
-		trends?.map((t) => [t.branch_id, t.tendance]) || [],
+		trends?.map((t) => [t.branch_id, Number(t.tendance)]) || [],
 	);
 
 	return rawBranches.map((b) => ({
 		...b,
-		average: avgMap.get(b.id) || 0,
-		trend: trendMap.get(b.id) || 0,
+		average: avgMap.get(b.id) ?? 0,
+		trend: trendMap.get(b.id) ?? 0,
 	}));
 };
-
 
 export const getBranchDetails = async (branchName: string) => {
 	const { data: branch } = await supabase
@@ -168,7 +167,7 @@ export const getBranchDetails = async (branchName: string) => {
 			.in("parent_id", groupIds);
 
 		seriesMap = new Map(
-			seriesAverages?.map((s) => [s.parent_id, s.moyenne_serie]) || [],
+			seriesAverages?.map((s) => [s.parent_id, Number(s.moyenne_serie)]) || [],
 		);
 	}
 
@@ -183,18 +182,24 @@ export const getBranchDetails = async (branchName: string) => {
 	};
 };
 
-export const getMonthlyAverages = async (): Promise<
-	{ name: string; avg: number }[]
-> => {
-	const {
-		data: { user },
-	} = await supabase.auth.getUser();
-	if (!user) return [];
+export const getMonthlyAverages = async (
+	userId?: string,
+): Promise<{ name: string; avg: number }[]> => {
+	let resolvedUserId = userId;
+
+	if (!resolvedUserId) {
+		const {
+			data: { user },
+		} = await supabase.auth.getUser();
+		resolvedUserId = user?.id;
+	}
+
+	if (!resolvedUserId) return [];
 
 	const { data: notes, error } = await supabase
 		.from("notes")
 		.select("value, created_at, is_group")
-		.eq("user_id", user.id)
+		.eq("user_id", resolvedUserId)
 		.order("created_at", { ascending: true });
 
 	if (error || !notes || notes.length === 0) return [];
@@ -225,7 +230,7 @@ export const getMonthlyAverages = async (): Promise<
 		if (!grouped[monthIndex]) {
 			grouped[monthIndex] = { sum: 0, count: 0 };
 		}
-		grouped[monthIndex].sum += note.value;
+		grouped[monthIndex].sum += Number(note.value);
 		grouped[monthIndex].count += 1;
 	}
 
@@ -233,8 +238,7 @@ export const getMonthlyAverages = async (): Promise<
 		const monthIdx = parseInt(key);
 		return {
 			name: monthsMapping[monthIdx],
-			avg:
-				Math.round((grouped[monthIdx].sum / grouped[monthIdx].count) * 10) / 10,
+			avg: grouped[monthIdx].sum / grouped[monthIdx].count,
 		};
 	});
 };
@@ -262,7 +266,6 @@ export const linkBranchesToGroup = async (
 	return true;
 };
 
-
 export const fetchCustomGroupsWithData = async (userId: string) => {
 	const { data: groups, error: groupError } = await supabase
 		.from("custom_groups")
@@ -288,7 +291,7 @@ export const fetchCustomGroupsWithData = async (userId: string) => {
 			.in("branch_id", allBranchIds);
 
 		avgMap = new Map(
-			averagesData?.map((a) => [a.branch_id, a.moyenne_globale]) || [],
+			averagesData?.map((a) => [a.branch_id, Number(a.moyenne_globale)]) || [],
 		);
 	}
 
@@ -297,12 +300,12 @@ export const fetchCustomGroupsWithData = async (userId: string) => {
 			group.group_branches?.map((l: any) => l.branch_id) || [];
 
 		if (branchIds.length === 0) {
-			return { ...group, branches: [], average: 0 };
+			return { ...group, branches: [], average: 0, total_points: 0 };
 		}
 
 		const validAverages = branchIds
 			.map((id) => avgMap.get(id))
-			.filter((val): val is number => typeof val === "number" && val > 0);
+			.filter((val): val is number => typeof val === "number" && !isNaN(val) && val > 0);
 
 		const totalPoints = validAverages.reduce((acc, val) => acc + val, 0);
 		const average =

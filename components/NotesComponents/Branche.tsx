@@ -30,8 +30,8 @@ export default function Branche({
 				onIconUpdate={onIconUpdate}
 			/>
 			<div className="flex items-center gap-6">
-				<span className="text-4xl font-semibold text-gray-800 leading-none">
-					{note.toFixed(1)}
+				<span className="text-4xl font-semibold text-gray-800 leading-none tabular-nums shrink-0">
+					{Number(note).toFixed(2)}
 				</span>
 				<ProgressBar value={note} />
 			</div>

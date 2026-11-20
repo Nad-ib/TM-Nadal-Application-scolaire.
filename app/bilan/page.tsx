@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
-import { supabase } from "@/Backend/lib/supabase";
+import { useState, useMemo } from "react";
+import useSWR, { mutate as globalMutate } from "swr";
+import { useAuth } from "@/context/AuthContext";
 import {
     getUserObjectives,
     deleteObjective,
@@ -34,13 +35,16 @@ interface CustomGroup {
     total_points?: number;
 }
 
+interface BilanCache {
+    objectives: UserObjective[];
+    branches: Branch[];
+    customGroups: CustomGroup[];
+}
+
 type EvaluationType = "general" | "specific_branch" | "negative_points" | "group_average" | "group_sum";
 
 export default function BilanPage() {
-    const [objectives, setObjectives] = useState<UserObjective[]>([]);
-    const [branches, setBranches] = useState<Branch[]>([]);
-    const [customGroups, setCustomGroups] = useState<CustomGroup[]>([]);
-    const [loading, setLoading] = useState(true);
+    const { user, loading: authLoading } = useAuth();
 
     const [showAddForm, setShowAddForm] = useState(false);
     const [formStep, setFormStep] = useState<1 | 2>(1);
@@ -50,31 +54,37 @@ export default function BilanPage() {
     const [newOperator, setNewOperator] = useState(">=");
     const [newTarget, setNewTarget] = useState("");
 
-    async function loadAllData() {
-        setLoading(true);
-        try {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (!user) return;
-
+    const { data, isLoading, mutate } = useSWR<BilanCache>(
+        user ? ["bilan-page", user.id] : null,
+        async () => {
             const [objectivesData, branchesData, groupsData] = await Promise.all([
-                getUserObjectives(user.id),
+                getUserObjectives(user!.id),
                 fetchBranchesWithData(),
-                fetchCustomGroupsWithData(user.id),
+                fetchCustomGroupsWithData(user!.id),
             ]);
 
-            setObjectives(objectivesData || []);
-            setBranches(branchesData || []);
-            setCustomGroups(groupsData || []);
-        } catch (err) {
-            console.error("Erreur de synchronisation globale :", err);
-        } finally {
-            setLoading(false);
+            return {
+                objectives: objectivesData || [],
+                branches: branchesData || [],
+                customGroups: groupsData || [],
+            };
+        },
+        {
+            revalidateOnFocus: false,
+            dedupingInterval: 1000,
         }
-    }
+    );
 
-    useEffect(() => {
-        loadAllData();
-    }, []);
+    const objectives = data?.objectives ?? [];
+    const branches = data?.branches ?? [];
+    const customGroups = data?.customGroups ?? [];
+    const loading = authLoading || isLoading;
+
+    const invalidateDashboardBilan = () => {
+        globalMutate(
+            (key) => Array.isArray(key) && key[0] === "dashboard-bilan"
+        );
+    };
 
     const checkCondition = (operator: string, current: number, target: number): boolean => {
         if (operator === "<=") return current <= target;
@@ -103,15 +113,28 @@ export default function BilanPage() {
 
     const handleDelete = async (id: string) => {
         try {
+            mutate(
+                (current) =>
+                    current
+                        ? {
+                              ...current,
+                              objectives: current.objectives.filter(o => o.id !== id),
+                          }
+                        : current,
+                false
+            );
             await deleteObjective(id);
-            setObjectives(prev => prev.filter(o => o.id !== id));
+            invalidateDashboardBilan();
         } catch (err) {
             console.error("Erreur lors de la suppression du critère :", err);
+            mutate();
         }
     };
 
     const handleAddCustom = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!user) return;
+
         const targetNum = parseFloat(newTarget);
         if (isNaN(targetNum)) return;
 
@@ -125,13 +148,20 @@ export default function BilanPage() {
         if (!finalTitle.trim()) return;
 
         try {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (user) {
-                const newObj = await addObjectiveCustom(user.id, finalTitle, targetNum, newOperator);
-                if (newObj) {
-                    setObjectives(prev => [...prev, newObj]);
-                    resetForm();
-                }
+            const newObj = await addObjectiveCustom(user.id, finalTitle, targetNum, newOperator);
+            if (newObj) {
+                mutate(
+                    (current) =>
+                        current
+                            ? {
+                                  ...current,
+                                  objectives: [...current.objectives, newObj],
+                              }
+                            : current,
+                    false
+                );
+                invalidateDashboardBilan();
+                resetForm();
             }
         } catch (err) {
             console.error("Erreur lors de l'ajout du critère :", err);
@@ -158,7 +188,7 @@ export default function BilanPage() {
         <div className="bg-slate-50 w-screen h-dvh text-slate-800 relative overflow-y-auto select-none pb-12 antialiased">
             <div className="w-full max-w-md mx-auto p-4 flex flex-col gap-4">
                 
-                <BilanHeader onRefresh={loadAllData} />
+                <BilanHeader onRefresh={() => mutate()} />
 
                 <BilanStatusBanner isYearPromoted={isYearPromoted} branchCount={branches.length} />
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { supabase } from "@/Backend/lib/supabase";
+import { useAuth } from "@/context/AuthContext";
 import { X } from "lucide-react";
 import { Icon } from "@iconify/react";
 
@@ -11,18 +12,16 @@ export default function AddBranchCard({
 }: {
 	onBranchAdded: () => void;
 }) {
+	const { user } = useAuth();
 	const [isOpen, setIsOpen] = useState(false);
 	const [loading, setLoading] = useState(false);
 	const [name, setName] = useState("");
 
 	const handleSubmit = async (e: React.SyntheticEvent) => {
 		e.preventDefault();
-		setLoading(true);
-
-		const {
-			data: { user },
-		} = await supabase.auth.getUser();
 		if (!user) return alert("Session expirée");
+
+		setLoading(true);
 
 		const { error } = await supabase
 			.from("branches")

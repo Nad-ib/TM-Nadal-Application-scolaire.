@@ -72,7 +72,7 @@ export default function BilanDashboard({ data }: BilanDashboardProps) {
                                             : "text-gray-800 bg-gray-100/60"
                                     }`}
                                 >
-                                    {item.current_value.toFixed(2).replace(".00", "")}
+                                    {Number(item.current_value).toFixed(2)}
                                 </span>
                             </div>
                         );

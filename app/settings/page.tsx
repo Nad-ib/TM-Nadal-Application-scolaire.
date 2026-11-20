@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import useSWR, { mutate as globalMutate } from "swr";
 import { supabase } from "@/Backend/lib/supabase";
 import { getProfile, updateProfile } from "@/Backend/services/profile";
+import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
 import { Icon } from "@iconify/react";
 import Link from "next/link";
@@ -15,18 +17,20 @@ const AVAILABLE_AVATARS = [
   "/avatar4.jpg",
 ];
 
+interface SettingsCache {
+  profile: any;
+  referralCount: number;
+}
+
 export default function SettingsPage() {
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
+  const { user, loading: authLoading } = useAuth();
+
   const [updating, setUpdating] = useState(false);
-  const [userId, setUserId] = useState<string | null>(null);
   const [gamertag, setGamertag] = useState("");
   const [fullName, setFullName] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("/buisnessman.svg");
   const [showAvatarSelector, setShowAvatarSelector] = useState(false);
-  
-
-  const [referralCount, setReferralCount] = useState(0);
   const [copied, setCopied] = useState(false);
 
   const [message, setMessage] = useState<{
@@ -35,65 +39,65 @@ export default function SettingsPage() {
   } | null>(null);
 
   useEffect(() => {
-    const fetchProfileData = async () => {
-      try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-        
-        if (!user) {
-          router.push("/");
-          return;
-        }
+    if (!authLoading && !user) {
+      router.push("/");
+    }
+  }, [authLoading, user, router]);
 
-        setUserId(user.id);
-
-        
-        const profile = await getProfile(user.id);
-        if (profile) {
-          setGamertag(profile.gamertag || "");
-          setFullName(profile.full_name || "");
-          if (profile.avatar_url) {
-            setAvatarUrl(profile.avatar_url);
-          }
-        }
-
-      
-        const { count, error } = await supabase
+  const { data, isLoading, mutate } = useSWR<SettingsCache>(
+    user ? ["settings-page", user.id] : null,
+    async () => {
+      const [profile, { count, error }] = await Promise.all([
+        getProfile(user!.id),
+        supabase
           .from("referrals")
           .select("*", { count: "exact", head: true })
-          .eq("referrer_id", user.id);
+          .eq("referrer_id", user!.id),
+      ]);
 
-        if (!error && count !== null) {
-          setReferralCount(count);
-        }
+      return {
+        profile: profile || null,
+        referralCount: !error && count !== null ? count : 0,
+      };
+    },
+    {
+      revalidateOnFocus: false,
+      dedupingInterval: 10000,
+    }
+  );
 
-      } catch (err) {
-        console.error("Erreur lors de la récupération des données :", err);
-      } finally {
-        setLoading(false);
+  useEffect(() => {
+    if (data?.profile) {
+      setGamertag(data.profile.gamertag || "");
+      setFullName(data.profile.full_name || "");
+      if (data.profile.avatar_url) {
+        setAvatarUrl(data.profile.avatar_url);
       }
-    };
+    }
+  }, [data]);
 
-    fetchProfileData();
-  }, [router]);
+  const loading = authLoading || isLoading;
+  const referralCount = data?.referralCount ?? 0;
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!user) return;
+
     setUpdating(true);
     setMessage(null);
 
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("Utilisateur non trouvé");
-
       await updateProfile(user.id, {
         gamertag: gamertag,
         full_name: fullName,
         avatar_url: avatarUrl,
       });
+
+      await Promise.all([
+        mutate(),
+        globalMutate(["profile", user.id]),
+        globalMutate("leaderboard"),
+      ]);
 
       setMessage({ text: "Modifications enregistrées !", isError: false });
       setTimeout(() => setMessage(null), 3000);
@@ -108,8 +112,8 @@ export default function SettingsPage() {
   };
 
   const handleCopyReferralLink = () => {
-    if (!userId) return;
-    const referralLink = `${window.location.origin}/register?ref=${userId}`;
+    if (!user?.id) return;
+    const referralLink = `${window.location.origin}/register?ref=${user.id}`;
     navigator.clipboard.writeText(referralLink);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
@@ -117,7 +121,8 @@ export default function SettingsPage() {
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
-    router.push("/login");
+    globalMutate(() => true, undefined, { revalidate: false });
+    router.push("/");
   };
 
   if (loading) {
@@ -128,7 +133,9 @@ export default function SettingsPage() {
     );
   }
 
-  const referralLink = userId ? `${typeof window !== "undefined" ? window.location.origin : ""}/register?ref=${userId}` : "";
+  const referralLink = user?.id
+    ? `${typeof window !== "undefined" ? window.location.origin : ""}/register?ref=${user.id}`
+    : "";
 
   return (
     <div className="min-h-screen bg-slate-50 w-screen flex flex-col items-center p-4 font-sans pb-safe select-none">
@@ -138,6 +145,7 @@ export default function SettingsPage() {
           <div className="flex items-center gap-3">
             <Link
               href="/dashboard"
+              prefetch={false}
               className="p-2.5 bg-slate-50 hover:bg-slate-100 rounded-2xl active:scale-95 transition-all text-slate-700 border border-slate-100">
               <Icon icon="lucide:arrow-left" className="text-lg" />
             </Link>
@@ -150,7 +158,6 @@ export default function SettingsPage() {
           </span>
         </div>
 
-       
         <div className="flex flex-col items-center gap-3 bg-slate-50/60 rounded-3xl p-4 border border-slate-100">
           <div className="relative w-20 h-20 group">
             <div className="w-full h-full rounded-full overflow-hidden border-2 border-white shadow-md relative bg-white">
@@ -199,7 +206,6 @@ export default function SettingsPage() {
           )}
         </div>
 
-      
         <form onSubmit={handleUpdateProfile} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest pl-1">
@@ -265,7 +271,6 @@ export default function SettingsPage() {
           </button>
         </form>
 
-        
         <div className="flex flex-col gap-3 bg-linear-to-br from-indigo-50/50 to-purple-50/50 rounded-3xl p-4 border border-indigo-100/60">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -306,7 +311,6 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        
         <div className="border-t border-slate-100 pt-2">
           <button
             onClick={handleSignOut}

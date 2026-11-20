@@ -1,24 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import useSWR from "swr";
+import { useAuth } from "@/context/AuthContext";
 import IndividualNoteCase from "./IndividualNoteCase";
 import { getLatestBranches } from "@/Backend/services/branches";
 import { FolderKanban } from "lucide-react";
 
 export default function NotesDashboard() {
-	const [latestBranches, setLatestBranches] = useState<any[]>([]);
-	const [loading, setLoading] = useState(true);
+	const { user, loading: authLoading } = useAuth();
 
-	const fetchData = async () => {
-		setLoading(true);
-		const branches = await getLatestBranches(3);
-		setLatestBranches(branches);
-		setLoading(false);
-	};
+	const { data: latestBranches, isLoading } = useSWR(
+		user ? ["dashboard-latest-branches", user.id] : null,
+		() => getLatestBranches(3),
+		{
+			revalidateOnFocus: false,
+			dedupingInterval: 5000,
+		}
+	);
 
-	useEffect(() => {
-		fetchData();
-	}, []);
+	const showLoader = (authLoading || isLoading) && latestBranches === undefined;
 
 	return (
 		<div className="px-3 py-2.5 flex flex-col shadow-nadal bg-white w-full h-full justify-between overflow-hidden select-none rounded-xl border border-gray-50">
@@ -31,13 +31,13 @@ export default function NotesDashboard() {
 				</span>
 			</div>
 			<div className="flex justify-between items-center gap-2 w-full flex-1 mt-2 min-h-0 h-full">
-				{loading ? (
+				{showLoader ? (
 					<div className="w-full text-center py-2">
 						<div className="text-gray-400 text-[10px] font-medium animate-pulse">
 							Chargement...
 						</div>
 					</div>
-				) : latestBranches.length > 0 ? (
+				) : latestBranches && latestBranches.length > 0 ? (
 					latestBranches.map((b) => (
 						<div
 							key={b.id}

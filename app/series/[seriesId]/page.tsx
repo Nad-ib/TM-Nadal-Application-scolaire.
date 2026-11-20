@@ -1,13 +1,21 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use } from "react";
+import useSWR, { mutate as globalMutate } from "swr";
 import { supabase } from "@/Backend/lib/supabase";
+import { useAuth } from "@/context/AuthContext";
 import NoteItem from "@/components/Resultat/NoteItem";
 import AddNoteToSeriesCard from "@/components/AddNoteToSeriesCard";
 import SwipeToDelete from "@/components/SwipeToDelete";
 import { getSeriesAverage } from "@/Backend/services/branches";
 import { ChevronLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
+
+interface SeriesCache {
+    series: any | null;
+    average: number | null;
+    subNotes: any[];
+}
 
 export default function SeriesDetailPage({
     params,
@@ -16,76 +24,113 @@ export default function SeriesDetailPage({
 }) {
     const { seriesId } = use(params);
     const router = useRouter();
-
-    const [subNotes, setSubNotes] = useState<any[]>([]);
-    const [seriesData, setSeriesData] = useState<any | null>(null);
-    const [average, setAverage] = useState<number | null>(null);
-    const [loading, setLoading] = useState(true);
+    const { user, loading: authLoading } = useAuth();
 
     const decodedParam = decodeURIComponent(seriesId);
 
     const currentPeriod = new Date().toLocaleDateString("fr-FR", {
         month: "long",
-        year: "numeric"
+        year: "numeric",
     });
 
-    async function fetchSeriesData() {
-        setLoading(true);
-
-        const { data: series } = await supabase
-            .from("notes")
-            .select("*")
-            .or(`id.eq.${decodedParam},title.ilike.${decodedParam}`)
-            .eq("is_group", true)
-            .maybeSingle();
-
-        if (series) {
-            setSeriesData(series);
-            const avg = await getSeriesAverage(series.id);
-            setAverage(avg);
-
-            const { data: notes } = await supabase
+    const { data, isLoading, mutate } = useSWR<SeriesCache>(
+        user ? ["series-detail", user.id, decodedParam] : null,
+        async () => {
+            const { data: series } = await supabase
                 .from("notes")
                 .select("*")
-                .eq("parent_id", series.id)
-                .order("created_at", { ascending: true });
+                .or(`id.eq.${decodedParam},title.ilike.${decodedParam}`)
+                .eq("is_group", true)
+                .maybeSingle();
 
-            setSubNotes(notes || []);
-        }
+            if (!series) {
+                return { series: null, average: null, subNotes: [] };
+            }
 
-        setLoading(false);
-    }
+            const [avg, { data: notes }] = await Promise.all([
+                getSeriesAverage(series.id),
+                supabase
+                    .from("notes")
+                    .select("*")
+                    .eq("parent_id", series.id)
+                    .order("created_at", { ascending: true }),
+            ]);
 
-    const handleDeleteSubNote = async (id: string) => {
-        const { error } = await supabase.from("notes").delete().eq("id", id);
-        if (!error) {
-            setSubNotes((prev) => prev.filter((n) => n.id !== id));
-            fetchSeriesData();
-        }
+            return {
+                series,
+                average: avg,
+                subNotes: notes || [],
+            };
+        },
+        {
+            revalidateOnFocus: false,
+            dedupingInterval: 1000,
+        },
+    );
+
+    const seriesData = data?.series ?? null;
+    const average = data?.average ?? null;
+    const subNotes = data?.subNotes ?? [];
+    const loading = authLoading || isLoading;
+
+    const invalidateRelatedCaches = () => {
+        globalMutate(
+            (key) =>
+                Array.isArray(key) &&
+                ["branch-detail", "branches-page", "dashboard-bilan"].includes(key[0]),
+        );
     };
 
-    useEffect(() => {
-        fetchSeriesData();
-    }, [seriesId]);
+    const handleNoteAdded = async () => {
+        await mutate();
+        invalidateRelatedCaches();
+    };
+
+    const handleDeleteSubNote = async (id: string) => {
+        try {
+            mutate(
+                (current) =>
+                    current
+                        ? {
+                              ...current,
+                              subNotes: current.subNotes.filter((n) => n.id !== id),
+                          }
+                        : current,
+                false,
+            );
+
+            const { error } = await supabase.from("notes").delete().eq("id", id);
+            if (error) throw error;
+
+            await mutate();
+            invalidateRelatedCaches();
+        } catch (error) {
+            console.error(error);
+            mutate();
+        }
+    };
 
     return (
         <div className="min-h-screen bg-white pb-20 select-none antialiased overflow-x-hidden">
             <div className="max-w-md mx-auto p-6 flex flex-col gap-6">
-                
                 <div className="flex items-center justify-between w-full py-4 border-b border-slate-200/60 mb-2">
                     <div className="flex items-center gap-3">
-                        <button 
-                            onClick={() => router.back()} 
+                        <button
+                            onClick={() => router.back()}
                             className="p-2.5 bg-white border border-slate-200/80 rounded-xl text-slate-500 shadow-xs hover:text-slate-800 active:scale-95 transition-all cursor-pointer"
                         >
                             <ChevronLeft size={16} strokeWidth={2.5} />
                         </button>
                         <div className="flex flex-col">
-                            <span className="text-[10px] font-black tracking-widest text-indigo-500 uppercase">Séries</span>
-                            <h1 className="text-base font-black text-slate-900 tracking-tight -mt-0.5">Détails Évaluation</h1>
+                            <span className="text-[10px] font-black tracking-widest text-indigo-500 uppercase">
+                                Séries
+                            </span>
+                            <h1 className="text-base font-black text-slate-900 tracking-tight -mt-0.5">
+                                Détails Évaluation
+                            </h1>
                         </div>
                     </div>
-                    
+
                     <div className="text-[10px] font-black text-slate-600 bg-white border border-slate-200/80 p-2.5 rounded-xl uppercase tracking-wider shadow-xs h-9 flex items-center justify-center">
                         {currentPeriod}
                     </div>
@@ -126,7 +171,7 @@ export default function SeriesDetailPage({
                         <AddNoteToSeriesCard
                             branchId={seriesData.branch_id}
                             seriesId={seriesData.id}
-                            onNoteAdded={fetchSeriesData}
+                            onNoteAdded={handleNoteAdded}
                         />
                     )}
                     {loading ? (
@@ -135,7 +180,8 @@ export default function SeriesDetailPage({
                         subNotes.map((n) => (
                             <SwipeToDelete
                                 key={n.id}
-                                onDelete={() => handleDeleteSubNote(n.id)}>
+                                onDelete={() => handleDeleteSubNote(n.id)}
+                            >
                                 <NoteItem
                                     id={n.id}
                                     title={n.title}

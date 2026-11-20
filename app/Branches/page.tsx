@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import useSWR from "swr";
 import Link from "next/link";
 import Branche from "@/components/NotesComponents/Branche";
 import AddBranchCard from "@/components/AddBranchCard";
+import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/Backend/lib/supabase";
 import {
     fetchBranchesWithData,
@@ -25,47 +27,47 @@ import {
     RefreshCw,
 } from "lucide-react";
 
+interface BranchesCache {
+    branches: any[];
+    customGroups: any[];
+}
+
 export default function Branches() {
-    const [branches, setBranches] = useState<any[]>([]);
-    const [customGroups, setCustomGroups] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
+    const { user, loading: authLoading } = useAuth();
     const [submittingGroup, setSubmittingGroup] = useState(false);
     const [showGroupModal, setShowGroupModal] = useState(false);
     const [newGroupName, setNewGroupName] = useState("");
     const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
 
-    const loadData = async () => {
-        setLoading(true);
-        try {
-            const {
-                data: { user },
-            } = await supabase.auth.getUser();
-            if (user) {
-                const [branchesData, groupsData, linksData] = await Promise.all([
-                    fetchBranchesWithData(),
-                    fetchCustomGroupsWithData(user.id),
-                    supabase.from("group_branches").select("*"),
-                ]);
+    const { data, isLoading, isValidating, mutate } = useSWR<BranchesCache>(
+        user ? ["branches-page", user.id] : null,
+        async () => {
+            const [branchesData, groupsData, linksData] = await Promise.all([
+                fetchBranchesWithData(),
+                fetchCustomGroupsWithData(user!.id),
+                supabase.from("group_branches").select("*"),
+            ]);
 
-                const links = linksData.data || [];
-                const branchesWithGroups = (branchesData || []).map((b: any) => {
-                    const foundLink = links.find((l: any) => l.branch_id === b.id);
-                    return { ...b, group_id: foundLink ? foundLink.group_id : null };
-                });
+            const links = linksData.data || [];
+            const branchesWithGroups = (branchesData || []).map((b: any) => {
+                const foundLink = links.find((l: any) => l.branch_id === b.id);
+                return { ...b, group_id: foundLink ? foundLink.group_id : null };
+            });
 
-                setBranches(branchesWithGroups);
-                setCustomGroups(groupsData || []);
-            }
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setLoading(false);
+            return {
+                branches: branchesWithGroups,
+                customGroups: groupsData || [],
+            };
+        },
+        {
+            revalidateOnFocus: false,
+            dedupingInterval: 1000,
         }
-    };
+    );
 
-    useEffect(() => {
-        loadData();
-    }, []);
+    const branches = data?.branches ?? [];
+    const customGroups = data?.customGroups ?? [];
+    const loading = authLoading || isLoading;
 
     const recalculateGroupAverage = (groupId: string, currentBranches: any[]) => {
         const branchesInGroup = currentBranches.filter(
@@ -81,26 +83,30 @@ export default function Branches() {
 
     const handleDelete = async (id: string) => {
         try {
-            setBranches((prev) => prev.filter((b) => b.id !== id));
+            mutate(
+                (current) =>
+                    current
+                        ? {
+                              ...current,
+                              branches: current.branches.filter((b) => b.id !== id),
+                          }
+                        : current,
+                false,
+            );
             await deleteBranch(id);
         } catch (error) {
             console.error(error);
-            loadData();
+            mutate();
         }
     };
 
     const handleCreateGroup = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!newGroupName.trim() || submittingGroup) return;
+        if (!newGroupName.trim() || submittingGroup || !user) return;
 
         setSubmittingGroup(true);
         try {
-            const {
-                data: { user },
-            } = await supabase.auth.getUser();
-            if (!user) throw new Error("Utilisateur non connecté");
-
-            const { data, error } = await supabase
+            const { data: createdGroup, error } = await supabase
                 .from("custom_groups")
                 .insert([{ name: newGroupName.trim().toUpperCase(), user_id: user.id }])
                 .select()
@@ -108,8 +114,20 @@ export default function Branches() {
 
             if (error) throw error;
 
-            if (data) {
-                setCustomGroups((prev) => [...prev, { ...data, average: 0 }]);
+            if (createdGroup) {
+                mutate(
+                    (current) =>
+                        current
+                            ? {
+                                  ...current,
+                                  customGroups: [
+                                      ...current.customGroups,
+                                      { ...createdGroup, average: 0 },
+                                  ],
+                              }
+                            : current,
+                    false,
+                );
                 setNewGroupName("");
             }
         } catch (error) {
@@ -132,12 +150,20 @@ export default function Branches() {
                 .eq("id", groupId);
             if (error) throw error;
 
-            setBranches((prev) =>
-                prev.map((b) =>
-                    b.group_id === groupId ? { ...b, group_id: null } : b,
-                ),
+            mutate(
+                (current) =>
+                    current
+                        ? {
+                              branches: current.branches.map((b) =>
+                                  b.group_id === groupId ? { ...b, group_id: null } : b,
+                              ),
+                              customGroups: current.customGroups.filter(
+                                  (g) => g.id !== groupId,
+                              ),
+                          }
+                        : current,
+                false,
             );
-            setCustomGroups((prev) => prev.filter((g) => g.id !== groupId));
 
             if (selectedGroupId === groupId) {
                 setSelectedGroupId(null);
@@ -161,13 +187,17 @@ export default function Branches() {
             b.id === branchId ? { ...b, group_id: nextGroupId } : b,
         );
 
-        setBranches(updatedBranches);
-
         const newAvg = recalculateGroupAverage(selectedGroupId, updatedBranches);
-        setCustomGroups((prev) =>
-            prev.map((g) =>
-                g.id === selectedGroupId ? { ...g, average: newAvg } : g,
-            ),
+        const updatedGroups = customGroups.map((g) =>
+            g.id === selectedGroupId ? { ...g, average: newAvg } : g,
+        );
+
+        mutate(
+            {
+                branches: updatedBranches,
+                customGroups: updatedGroups,
+            },
+            false,
         );
 
         try {
@@ -190,6 +220,7 @@ export default function Branches() {
             }
         } catch (error) {
             console.error(error);
+            mutate();
         }
     };
 
@@ -204,11 +235,10 @@ export default function Branches() {
     return (
         <div className="bg-slate-50 w-screen min-h-screen antialiased text-slate-800 pb-12">
             <div className="w-full p-6 flex flex-col gap-5">
-                
-               
                 <div className="w-full max-w-md mx-auto flex items-center justify-between min-h-12">
                     <Link
                         href="/dashboard"
+                        prefetch={false}
                         className="p-2.5 bg-white border border-slate-200 text-slate-500 hover:text-slate-700 hover:bg-slate-50 active:scale-95 rounded-2xl transition-all shadow-xs"
                     >
                         <ChevronLeft size={16} strokeWidth={2.5} />
@@ -219,14 +249,14 @@ export default function Branches() {
                     </h1>
 
                     <button
-                        onClick={loadData}
-                        disabled={loading}
+                        onClick={() => mutate()}
+                        disabled={isValidating}
                         className="p-2.5 bg-white border border-slate-200 text-slate-500 hover:text-indigo-600 hover:bg-slate-50 active:scale-95 rounded-2xl transition-all shadow-xs disabled:opacity-60"
                     >
-                        <RefreshCw 
-                            size={16} 
-                            strokeWidth={2.5} 
-                            className={loading ? "animate-spin text-indigo-500" : ""} 
+                        <RefreshCw
+                            size={16}
+                            strokeWidth={2.5}
+                            className={isValidating ? "animate-spin text-indigo-500" : ""}
                         />
                     </button>
                 </div>
@@ -241,7 +271,7 @@ export default function Branches() {
                 </div>
 
                 <div className="flex flex-col gap-4 items-center w-full max-w-md mx-auto">
-                    {!loading && <AddBranchCard onBranchAdded={loadData} />}
+                    {!loading && <AddBranchCard onBranchAdded={() => mutate()} />}
 
                     {loading ? (
                         <p className="text-slate-400 text-xs font-bold mt-8 flex items-center gap-2 tracking-wider">
@@ -254,6 +284,7 @@ export default function Branches() {
                                 <div className="w-full flex flex-col bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
                                     <Link
                                         href={`/resultat/${encodeURIComponent(b.name)}`}
+                                        prefetch={false}
                                         className="w-full flex justify-center active:scale-[0.99] transition-transform"
                                     >
                                         <Branche
@@ -263,12 +294,19 @@ export default function Branches() {
                                             note={b.average}
                                             trend={b.trend}
                                             onIconUpdate={(newIcon: string) => {
-                                                setBranches((prev) =>
-                                                    prev.map((item) =>
-                                                        item.id === b.id
-                                                            ? { ...item, icon: newIcon }
-                                                            : item,
-                                                    ),
+                                                mutate(
+                                                    (current) =>
+                                                        current
+                                                            ? {
+                                                                  ...current,
+                                                                  branches: current.branches.map((item) =>
+                                                                      item.id === b.id
+                                                                          ? { ...item, icon: newIcon }
+                                                                          : item,
+                                                                  ),
+                                                              }
+                                                            : current,
+                                                    false,
                                                 );
                                             }}
                                         />
@@ -293,12 +331,9 @@ export default function Branches() {
                 </div>
             </div>
 
-     
             {showGroupModal && (
                 <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-xs flex items-center justify-center p-4 z-50">
                     <div className="bg-white w-full max-w-sm rounded-2xl p-5 border border-slate-100 flex flex-col gap-4 max-h-[85vh] overflow-hidden shadow-xl">
-                        
-                        
                         <div className="flex justify-between items-center pb-3 border-b border-slate-100">
                             <div className="flex items-center gap-2 text-slate-800">
                                 <Layers size={15} className="text-indigo-600" strokeWidth={2.5} />
@@ -315,7 +350,6 @@ export default function Branches() {
                             </button>
                         </div>
 
-                        
                         {!selectedGroupId ? (
                             <div className="flex flex-col gap-4 flex-1 overflow-hidden">
                                 <form onSubmit={handleCreateGroup} className="flex gap-2">
@@ -370,8 +404,8 @@ export default function Branches() {
                                                     <div className="flex items-center gap-2">
                                                         <span
                                                             className={`font-mono text-xs px-2.5 py-1 rounded-lg border font-bold ${
-                                                                hasValue 
-                                                                    ? "bg-rose-50/60 border-rose-100 text-rose-600" 
+                                                                hasValue
+                                                                    ? "bg-rose-50/60 border-rose-100 text-rose-600"
                                                                     : "bg-rose-50/60 border-rose-100 text-rose-600"
                                                             }`}
                                                         >
@@ -393,7 +427,6 @@ export default function Branches() {
                                 </div>
                             </div>
                         ) : (
-                           
                             <div className="flex flex-col gap-3 flex-1 overflow-hidden">
                                 <button
                                     type="button"
@@ -403,7 +436,6 @@ export default function Branches() {
                                     <ChevronLeft size={13} strokeWidth={3} /> Retour aux groupes
                                 </button>
 
-                               
                                 <div className="p-4 bg-emerald-600 text-white rounded-xl flex items-center justify-between shadow-xs">
                                     <div className="flex flex-col">
                                         <span className="text-[8px] uppercase font-black tracking-widest text-emerald-200">

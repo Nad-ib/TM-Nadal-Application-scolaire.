@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { mutate as globalMutate } from "swr";
 import { motion, AnimatePresence } from "framer-motion";
 import { supabase } from "@/Backend/lib/supabase";
+import { useAuth } from "@/context/AuthContext";
 import { syncCreateNoteObjective } from "@/Backend/services/objectives";
 import { X } from "lucide-react";
 import { Icon } from "@iconify/react";
@@ -18,6 +20,7 @@ export default function AddNoteCard({
     parent_id = null,
     onNoteAdded,
 }: AddNoteCardProps) {
+    const { user } = useAuth();
     const [isOpen, setIsOpen] = useState(false);
     const [loading, setLoading] = useState(false);
     const [title, setTitle] = useState("");
@@ -27,17 +30,12 @@ export default function AddNoteCard({
 
     const handleSubmit = async (e: React.SyntheticEvent) => {
         e.preventDefault();
-        setLoading(true);
-
-        const {
-            data: { user },
-        } = await supabase.auth.getUser();
-
         if (!user) {
             alert("Session introuvable.");
-            setLoading(false);
             return;
         }
+
+        setLoading(true);
 
         const { error } = await supabase.from("notes").insert([
             {
@@ -55,6 +53,11 @@ export default function AddNoteCard({
             alert(`Erreur: ${error.message}`);
         } else {
             await syncCreateNoteObjective(user.id);
+            globalMutate(
+                (key) =>
+                    key === "leaderboard" ||
+                    (Array.isArray(key) && key[0] === "stats-page")
+            );
 
             setIsOpen(false);
             setTitle("");
@@ -70,7 +73,8 @@ export default function AddNoteCard({
         <>
             <button
                 onClick={() => setIsOpen(true)}
-                className="w-full max-w-md p-5 bg-gray-50/50 rounded-xl border border-dashed border-gray-300 shadow-sm h-auto flex flex-col justify-center items-center gap-2 hover:bg-gray-50 hover:border-gray-400 transition-all group min-h-22.5">
+                className="w-full max-w-md p-5 bg-gray-50/50 rounded-xl border border-dashed border-gray-300 shadow-sm h-auto flex flex-col justify-center items-center gap-2 hover:bg-gray-50 hover:border-gray-400 transition-all group min-h-22.5"
+            >
                 <div className="flex items-center gap-2 text-gray-400 group-hover:text-gray-600 transition-colors">
                     <Icon icon="mdi:plus-circle-outline" className="text-2xl" />
                     <span className="font-semibold text-sm tracking-wide">
@@ -91,7 +95,8 @@ export default function AddNoteCard({
                             animate={{ scale: 1, opacity: 1, y: 0 }}
                             exit={{ scale: 0.96, opacity: 0, y: 10 }}
                             transition={{ duration: 0.25, ease: "easeInOut" }}
-                            className="relative bg-white w-full max-w-sm rounded-xl p-5 shadow-xl border border-gray-100 select-none overflow-hidden">
+                            className="relative bg-white w-full max-w-sm rounded-xl p-5 shadow-xl border border-gray-100 select-none overflow-hidden"
+                        >
                             <div className="flex justify-between items-center mb-4">
                                 <h2 className="text-sm font-semibold text-gray-800">
                                     Ajouter {isGroup ? "une série" : "une note"}
@@ -99,7 +104,8 @@ export default function AddNoteCard({
                                 <button
                                     type="button"
                                     onClick={() => setIsOpen(false)}
-                                    className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-50 active:scale-95 transition-all">
+                                    className="text-gray-400 hover:text-gray-600 p-1 rounded-lg hover:bg-gray-50 active:scale-95 transition-all"
+                                >
                                     <X size={16} />
                                 </button>
                             </div>
@@ -163,7 +169,8 @@ export default function AddNoteCard({
                                     />
                                     <label
                                         htmlFor="isGroup"
-                                        className="text-xs text-gray-600 font-medium select-none cursor-pointer">
+                                        className="text-xs text-gray-600 font-medium select-none cursor-pointer"
+                                    >
                                         Est-ce une série de notes ?
                                     </label>
                                 </div>
@@ -171,7 +178,8 @@ export default function AddNoteCard({
                                 <button
                                     disabled={loading}
                                     type="submit"
-                                    className="w-full bg-[#1E3A8A] hover:bg-[#152a63] text-white font-medium text-xs py-2.5 rounded-lg active:scale-[0.99] transition-all disabled:opacity-50 disabled:pointer-events-none flex items-center justify-center gap-2 mt-1">
+                                    className="w-full bg-[#1E3A8A] hover:bg-[#152a63] text-white font-medium text-xs py-2.5 rounded-lg active:scale-[0.99] transition-all disabled:opacity-50 disabled:pointer-events-none flex items-center justify-center gap-2 mt-1"
+                                >
                                     {loading ? (
                                         <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                                     ) : (

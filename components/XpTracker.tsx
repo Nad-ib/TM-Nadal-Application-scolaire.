@@ -1,50 +1,40 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
 import { useModuleExploration } from "@/Backend/services/useModuleExploration";
-import { supabase } from "@/Backend/lib/supabase";
 import { updatePlayerStreak } from "@/Backend/services/gamification";
 
 export default function XpTracker() {
     const pathname = usePathname();
-    const [userId, setUserId] = useState<string | undefined>(undefined);
+    const { user } = useAuth();
+    const streakSyncedForRef = useRef<string | null>(null);
 
     useEffect(() => {
-        async function fetchSession() {
-            const { data: { session } } = await supabase.auth.getSession();
-            if (session?.user?.id) {
-                setUserId(session.user.id);
-                await updatePlayerStreak(session.user.id);
-            }
+        if (user?.id && streakSyncedForRef.current !== user.id) {
+            streakSyncedForRef.current = user.id;
+            updatePlayerStreak(user.id);
         }
-        
-        fetchSession();
-
-        const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
-            if (session?.user?.id) {
-                setUserId(session.user.id);
-                await updatePlayerStreak(session.user.id);
-            }
-        });
-
-        return () => subscription.unsubscribe();
-    }, []);
+    }, [user?.id]);
 
     const getModuleName = (path: string) => {
         if (path === "/dashboard") return "Dashboard";
-        
+
         const segments = path.split("/").filter(Boolean);
-        
+
         if (segments.length !== 1) return null;
-        
+
         const lastSegment = segments[0];
         return lastSegment.charAt(0).toUpperCase() + lastSegment.slice(1);
     };
 
     const moduleName = getModuleName(pathname);
-    
-    const { notification, setNotification } = useModuleExploration(userId, moduleName || "");
+
+    const { notification, setNotification } = useModuleExploration(
+        user?.id,
+        moduleName || ""
+    );
 
     useEffect(() => {
         if (notification) {
@@ -61,23 +51,37 @@ export default function XpTracker() {
                 <div className="flex h-11 w-11 shrink-0 select-none items-center justify-center rounded-xl bg-linear-to-br from-indigo-500 to-violet-600 text-white font-black text-sm tracking-tight shadow-[0_4px_10px_rgba(79,70,229,0.3)] border border-indigo-400/20">
                     +50
                 </div>
-                
+
                 <div className="flex flex-col gap-0.5">
                     <p className="text-[10px] font-extrabold uppercase tracking-widest text-indigo-600/90">
                         Exploration validée !
                     </p>
                     <p className="text-sm font-bold text-slate-800 leading-tight">
-                        Tu as découvert le module <span className="text-transparent bg-clip-text bg-linear-to-r from-indigo-600 to-violet-600 font-extrabold">{moduleName}</span>
+                        Tu as découvert le module{" "}
+                        <span className="text-transparent bg-clip-text bg-linear-to-r from-indigo-600 to-violet-600 font-extrabold">
+                            {moduleName}
+                        </span>
                     </p>
                 </div>
             </div>
 
-            <button 
+            <button
                 onClick={() => setNotification(null)}
                 className="absolute top-3 right-3 text-slate-400 hover:text-slate-600 hover:scale-110 active:scale-95 transition-all cursor-pointer"
             >
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-4 h-4">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+                <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    strokeWidth={2.5}
+                    stroke="currentColor"
+                    className="w-4 h-4"
+                >
+                    <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M6 18 18 6M6 6l12 12"
+                    />
                 </svg>
             </button>
 

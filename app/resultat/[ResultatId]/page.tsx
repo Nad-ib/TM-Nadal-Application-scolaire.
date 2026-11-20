@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useState, use } from "react";
+import { useState, use } from "react";
+import useSWR, { mutate as globalMutate } from "swr";
 import BranchCard from "@/components/NotesComponents/Branche";
 import NoteItem from "@/components/Resultat/NoteItem";
 import FilterTabs from "@/components/Resultat/FilterTabs";
 import AddNoteCard from "@/components/AddNoteCard";
 import SwipeToDelete from "@/components/SwipeToDelete";
+import { useAuth } from "@/context/AuthContext";
 import { getBranchDetails, deleteNote } from "@/Backend/services/branches";
 import { ChevronLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -17,47 +19,65 @@ export default function BranchDetailPage({
 }) {
 	const { ResultatId } = use(params);
 	const router = useRouter();
+	const { user, loading: authLoading } = useAuth();
 
-	const [notes, setNotes] = useState<any[]>([]);
-	const [loading, setLoading] = useState(true);
-	const [branchData, setBranchData] = useState<any | null>(null);
 	const [activeTab, setActiveTab] = useState<"all" | "single" | "groups">(
 		"all",
 	);
+
+	const branchName = decodeURIComponent(ResultatId);
 
 	const currentPeriod = new Date().toLocaleDateString("fr-FR", {
 		month: "long",
 		year: "numeric",
 	});
 
-	const loadData = async () => {
-		setLoading(true);
-		try {
-			const data = await getBranchDetails(decodeURIComponent(ResultatId));
-			if (data) {
-				setBranchData(data.branch);
-				setNotes(data.notes);
-			}
-		} catch (error) {
-			console.error(error);
-		} finally {
-			setLoading(false);
-		}
+	const { data, isLoading, mutate } = useSWR<any>(
+		user ? ["branch-detail", user.id, branchName] : null,
+		() => getBranchDetails(branchName),
+		{
+			revalidateOnFocus: false,
+			dedupingInterval: 1000,
+		},
+	);
+
+	const branchData = data?.branch ?? null;
+	const notes: any[] = data?.notes ?? [];
+	const loading = authLoading || isLoading;
+
+	const invalidateRelatedCaches = () => {
+		globalMutate(
+			(key) =>
+				Array.isArray(key) &&
+				["branches-page", "dashboard-bilan"].includes(key[0]),
+		);
+	};
+
+	const handleNoteAdded = async () => {
+		await mutate();
+		invalidateRelatedCaches();
 	};
 
 	const handleDeleteNote = async (id: string) => {
 		try {
-			setNotes((prev) => prev.filter((n) => n.id !== id));
+			mutate(
+				(current: any) =>
+					current
+						? {
+								...current,
+								notes: current.notes.filter((n: any) => n.id !== id),
+						  }
+						: current,
+				false,
+			);
 			await deleteNote(id);
-			loadData();
+			await mutate();
+			invalidateRelatedCaches();
 		} catch (error) {
 			console.error(error);
+			mutate();
 		}
 	};
-
-	useEffect(() => {
-		loadData();
-	}, [ResultatId]);
 
 	const filteredNotes = notes.filter((n) => {
 		if (activeTab === "single") return !n.is_group;
@@ -97,7 +117,17 @@ export default function BranchDetailPage({
 					note={branchData?.average || 0}
 					trend={(branchData?.trend as 1 | 0 | -1) || 0}
 					onIconUpdate={(newIcon: string) => {
-						setBranchData((prev: any) => ({ ...prev, icon: newIcon }));
+						mutate(
+							(current: any) =>
+								current
+									? {
+											...current,
+											branch: { ...current.branch, icon: newIcon },
+									  }
+									: current,
+							false,
+						);
+						invalidateRelatedCaches();
 					}}
 				/>
 
@@ -105,7 +135,10 @@ export default function BranchDetailPage({
 
 				<div className="flex flex-col gap-4">
 					{!loading && branchData && (
-						<AddNoteCard branchId={branchData.id} onNoteAdded={loadData} />
+						<AddNoteCard
+							branchId={branchData.id}
+							onNoteAdded={handleNoteAdded}
+						/>
 					)}
 
 					{loading ? (
