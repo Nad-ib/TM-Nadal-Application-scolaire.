@@ -6,79 +6,87 @@ import { BookOpen } from "lucide-react";
 import { UserObjective } from "@/Backend/services/bilan";
 
 interface BilanDashboardProps {
-    data: {
-        objectives: UserObjective[];
-    };
+	data: {
+		objectives: UserObjective[];
+	};
 }
 
 export default function BilanDashboard({ data }: BilanDashboardProps) {
-    const objectivesList = data?.objectives || [];
+	const objectivesList = data?.objectives || [];
 
-    return (
-        <div className="p-3.5 flex flex-col shadow-sm bg-white w-full h-auto justify-start overflow-hidden select-none rounded-xl border border-gray-100/80">
-            <div className="w-full flex items-center gap-2 shrink-0 border-b border-gray-50 pb-2.5">
-                <div className="p-1.5 bg-indigo-50 rounded-lg text-indigo-600 shrink-0">
-                    <BookOpen size={14} />
-                </div>
-                <div className="flex flex-col min-w-0">
-                    <span className="text-[11px] font-bold text-gray-800 tracking-wider uppercase truncate">
-                        Bilan de promotion
-                    </span>
-                </div>
-            </div>
+	return (
+		<div className="p-3.5 flex flex-col bg-white w-full h-auto justify-start overflow-hidden select-none rounded-2xl border border-neutral-200/80 shadow-xs">
+			<div className="w-full flex items-center justify-between shrink-0">
+				<div className="flex items-center gap-2 min-w-0">
+					<div className="p-1.5 bg-indigo-50/80 rounded-lg text-[#43467F] shrink-0">
+						<BookOpen size={14} />
+					</div>
+					<span className="text-[11px] font-semibold text-neutral-500 tracking-wider uppercase truncate">
+						Bilan de promotion
+					</span>
+				</div>
+				<span className="text-[11px] font-medium text-neutral-400 shrink-0">
+					Détails
+				</span>
+			</div>
 
-            <div className="flex flex-col gap-1.5 justify-start mt-3 w-full">
-                {objectivesList.length === 0 ? (
-                    <div className="text-center py-4 text-[11px] text-gray-400 font-medium">
-                        Aucun objectif configuré
-                    </div>
-                ) : (
-                    objectivesList.map((item) => {
-                        const isValid = 
-                            item.operator === ">=" || item.operator === "min"
-                                ? item.current_value >= item.target_value
-                                : item.current_value <= item.target_value;
+			<div className="flex flex-col gap-2 justify-start mt-3 w-full">
+				{objectivesList.length === 0 ? (
+					<div className="text-center py-5 rounded-xl bg-neutral-50 border border-dashed border-neutral-200">
+						<span className="text-xs text-neutral-400 font-medium">
+							Aucun objectif configuré
+						</span>
+					</div>
+				) : (
+					objectivesList.map((item) => {
+						const currentVal = Number(item.current_value) || 0;
+						const targetVal = Number(item.target_value) || 0;
 
-                        const hasError = !isValid;
-                        const displayOperator = item.operator === ">=" || item.operator === "min" ? "min" : "max";
+						const isValid =
+							item.operator === ">=" || item.operator === "min"
+								? currentVal >= targetVal
+								: currentVal <= targetVal;
 
-                        return (
-                            <div
-                                key={item.id}
-                                className={`w-full h-9 flex justify-between items-center px-2.5 rounded-lg shrink-0 gap-2 border transition-colors ${
-                                    hasError 
-                                        ? "bg-red-50/40 border-red-100" 
-                                        : "bg-gray-50/40 border-transparent hover:border-gray-100"
-                                }`}
-                            >
-                                <div className="flex items-center gap-2 min-w-0 flex-1">
-                                    <div className="shrink-0 scale-90 origin-left flex items-center">
-                                        {isValid ? <TrueButton /> : <FalseButton />}
-                                    </div>
-                                    <div className="flex flex-col min-w-0">
-                                        <span className="text-[12px] font-semibold text-gray-700 truncate block capitalize">
-                                            {item.label}
-                                        </span>
-                                        <span className="text-[10px] text-gray-400 font-medium leading-none">
-                                            {displayOperator} {item.target_value}
-                                        </span>
-                                    </div>
-                                </div>
+						const displayOperator =
+							item.operator === ">=" || item.operator === "min"
+								? "min"
+								: "max";
 
-                                <span
-                                    className={`text-[12px] font-bold px-2 py-0.5 rounded shrink-0 leading-none ${
-                                        hasError
-                                            ? "bg-red-50 text-red-600 font-extrabold border border-red-100"
-                                            : "text-gray-800 bg-gray-100/60"
-                                    }`}
-                                >
-                                    {Number(item.current_value).toFixed(2)}
-                                </span>
-                            </div>
-                        );
-                    })
-                )}
-            </div>
-        </div>
-    );
+						const objectiveTitle =
+							item.title || item.label || "Objectif";
+
+						return (
+							<div
+								key={item.id}
+								className="w-full flex justify-between items-center py-2 px-2.5 rounded-xl bg-neutral-50/80 border border-neutral-200/60 gap-3"
+							>
+								<div className="flex items-center gap-2.5 min-w-0 flex-1">
+									{isValid ? <TrueButton /> : <FalseButton />}
+
+									<div className="flex flex-col min-w-0">
+										<span className="text-xs font-semibold text-neutral-800 truncate leading-snug">
+											{objectiveTitle}
+										</span>
+										<span className="text-[10px] text-neutral-400 font-medium tabular-nums leading-tight mt-0.5">
+											Cible : {displayOperator} {targetVal}
+										</span>
+									</div>
+								</div>
+
+								<span
+									className={`text-xs font-bold px-2.5 py-1 rounded-lg shrink-0 tabular-nums leading-none border ${
+										isValid
+											? "bg-emerald-50/70 text-emerald-800 border-emerald-200/60"
+											: "bg-white text-neutral-800 border-neutral-200/80"
+									}`}
+								>
+									{currentVal.toFixed(2)}
+								</span>
+							</div>
+						);
+					})
+				)}
+			</div>
+		</div>
+	);
 }

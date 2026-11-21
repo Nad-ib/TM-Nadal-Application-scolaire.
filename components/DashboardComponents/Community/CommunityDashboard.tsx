@@ -5,13 +5,18 @@ import useSWR from "swr";
 import { Trophy } from "lucide-react";
 import { getLeaderboard } from "@/Backend/services/gamification";
 
-interface TopUser {
+interface RankedUser {
 	id: string;
 	name: string;
 	points: string;
-	border: string;
 	rank: number;
-	size: string;
+	badgeStyle: string;
+}
+
+function formatCompactXp(xp: number): string {
+	if (xp >= 1_000_000) return `${(xp / 1_000_000).toFixed(1)}M`;
+	if (xp >= 1_000) return `${(xp / 1_000).toFixed(1)}k`;
+	return `${xp}`;
 }
 
 export default function CommunityDashboard() {
@@ -24,88 +29,76 @@ export default function CommunityDashboard() {
 		}
 	);
 
-	const topUsers = useMemo<TopUser[]>(() => {
+	const topUsers = useMemo<RankedUser[]>(() => {
 		if (!leaderboard || leaderboard.length === 0) return [];
 
-		const formattedUsers = leaderboard.slice(0, 3).map((user, index) => {
+		return leaderboard.slice(0, 3).map((user, index) => {
 			const rank = index + 1;
-			const pointsFormatted =
-				user.xp >= 1000 ? `${(user.xp / 1000).toFixed(1)}k` : `${user.xp}`;
 
-			let border = "border-slate-300 ring-slate-100/50";
-			let size = "w-8 h-8 text-xs";
-
+			let badgeStyle = "bg-neutral-100 text-neutral-600";
 			if (rank === 1) {
-				border = "border-amber-400 ring-amber-100/50";
-				size = "w-10 h-10 text-sm";
+				badgeStyle = "bg-amber-100/80 text-amber-800";
 			} else if (rank === 3) {
-				border = "border-orange-400 ring-orange-100/50";
-				size = "w-7 h-7 text-[11px]";
+				badgeStyle = "bg-orange-100/70 text-orange-800";
 			}
 
 			return {
 				id: user.id,
 				name: user.gamertag || "Anonyme",
-				points: pointsFormatted,
-				border,
+				points: formatCompactXp(user.xp ?? 0),
 				rank,
-				size,
+				badgeStyle,
 			};
 		});
-
-		const podiumOrdered: TopUser[] = [];
-		if (formattedUsers[1]) podiumOrdered.push(formattedUsers[1]);
-		if (formattedUsers[0]) podiumOrdered.push(formattedUsers[0]);
-		if (formattedUsers[2]) podiumOrdered.push(formattedUsers[2]);
-
-		return podiumOrdered.length > 0 ? podiumOrdered : formattedUsers;
 	}, [leaderboard]);
 
-	if (isLoading && leaderboard === undefined) {
-		return (
-			<div className="px-3 py-2.5 flex items-center justify-center bg-white w-full h-full rounded-xl border border-gray-50 text-[10px] font-bold text-gray-400 animate-pulse">
-				Synchro...
-			</div>
-		);
-	}
-
 	return (
-		<div className="px-3 py-2.5 flex flex-col shadow-nadal bg-white w-full h-full justify-between overflow-hidden select-none rounded-xl border border-gray-50">
+		<div className="p-3.5 flex flex-col bg-white w-full h-full justify-between overflow-hidden select-none rounded-2xl border border-neutral-200/80 shadow-xs">
 			<div className="w-full flex items-center gap-2 shrink-0">
-				<div className="p-1 bg-indigo-50 rounded-lg text-[#43467F] shrink-0">
+				<div className="p-1.5 bg-indigo-50/80 rounded-lg text-[#43467F] shrink-0">
 					<Trophy size={14} />
 				</div>
-				<span className="text-[10px] font-bold text-gray-400 tracking-wider uppercase truncate">
-					Leaderboard
+				<span className="text-[11px] font-semibold text-neutral-500 tracking-wider uppercase truncate">
+					Classement
 				</span>
 			</div>
 
-			<div className="flex items-center justify-between gap-1 flex-1 mt-2 w-full min-h-0 pb-1">
-				{topUsers.map((user) => (
-					<div
-						key={user.id}
-						className="flex flex-col items-center min-w-0 flex-1 justify-center">
-						<div
-							className={`relative ${user.size} rounded-full bg-[#43467F] text-white font-bold flex items-center justify-center border-2 shadow-sm ring-2 ${user.border} shrink-0`}>
-							{user.name[0]?.toUpperCase()}
-
-							<span className="absolute -bottom-1 -right-1 w-4 h-4 bg-white rounded-full border border-gray-100 flex items-center justify-center text-[9px] font-black text-gray-700 shadow-sm">
-								{user.rank}
-							</span>
-						</div>
-
-						<span className="text-[10px] font-medium text-gray-600 truncate w-full text-center mt-1 px-0.5 leading-none">
-							{user.name}
-						</span>
-
-						<span className="text-[9px] font-bold text-indigo-600 mt-0.5 leading-none">
-							{user.points}
-						</span>
+			<div className="mt-2.5 flex-1 flex flex-col justify-center min-h-0">
+				{isLoading && leaderboard === undefined ? (
+					<div className="flex flex-col gap-1.5">
+						{[0, 1, 2].map((i) => (
+							<div
+								key={i}
+								className="h-5 rounded-md bg-neutral-100/80 animate-pulse"
+							/>
+						))}
 					</div>
-				))}
+				) : topUsers.length > 0 ? (
+					<div className="flex flex-col gap-1.5 w-full">
+						{topUsers.map((user) => (
+							<div
+								key={user.id}
+								className="flex items-center justify-between gap-2 min-w-0"
+							>
+								<div className="flex items-center gap-2 min-w-0">
+									<span
+										className={`w-4 h-4 rounded-md text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums ${user.badgeStyle}`}
+									>
+										{user.rank}
+									</span>
+									<span className="text-xs font-medium text-neutral-800 truncate">
+										{user.name}
+									</span>
+								</div>
 
-				{topUsers.length === 0 && (
-					<span className="text-[10px] text-gray-400 w-full text-center py-2">
+								<span className="text-[11px] font-semibold text-neutral-400 tabular-nums shrink-0">
+									{user.points}
+								</span>
+							</div>
+						))}
+					</div>
+				) : (
+					<span className="text-xs text-neutral-400 text-center">
 						Aucun joueur
 					</span>
 				)}

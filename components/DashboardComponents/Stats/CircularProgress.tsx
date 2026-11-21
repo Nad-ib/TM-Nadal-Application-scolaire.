@@ -19,20 +19,23 @@ export default function CircularProgress({
 }: CircularProgressProps) {
 	const center = size / 2;
 	const radius = (size - strokeWidth) / 2;
+
 	return (
 		<div
 			className="relative flex items-center justify-center"
-			style={{ width: size, height: size }}>
+			style={{ width: size, height: size }}
+		>
 			<svg
 				width={size}
 				height={size}
 				viewBox={`0 0 ${size} ${size}`}
-				className="absolute">
+				className="absolute"
+			>
 				<circle
 					cx={center}
 					cy={center}
 					r={radius}
-					stroke="#DDDEF4"
+					stroke="#E5E7EB"
 					strokeWidth={strokeWidth}
 					fill="transparent"
 				/>
@@ -41,7 +44,8 @@ export default function CircularProgress({
 				width={size}
 				height={size}
 				viewBox={`0 0 ${size} ${size}`}
-				className="absolute -rotate-90">
+				className="absolute -rotate-90"
+			>
 				<motion.circle
 					cx={center}
 					cy={center}
@@ -52,13 +56,14 @@ export default function CircularProgress({
 					fill="transparent"
 					initial={{ pathLength: 0 }}
 					animate={{ pathLength: percentage }}
-					transition={{ duration: 1.5, ease: "easeInOut" }}
+					transition={{ duration: 0.8, ease: "easeOut" }}
 				/>
 			</motion.svg>
 			<div className="absolute inset-0 flex items-center justify-center">
 				<span
-					className="font-bold text-gray-800"
-					style={{ fontSize: size * 0.3 }}>
+					className="font-bold text-neutral-900 tabular-nums tracking-tight"
+					style={{ fontSize: size * 0.3 }}
+				>
 					{level}
 				</span>
 			</div>

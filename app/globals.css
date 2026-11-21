@@ -1,46 +1,58 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+	--background: #ffffff;
+	--foreground: #171717;
 }
 
 @utility second-font {
-  color: var(--color-gray-400);
-  font-size: 10px;
-  font-weight: 500;
-  text-transform: uppercase; 
-  letter-spacing: 0.05em;    
+	color: var(--color-gray-400);
+	font-size: 10px;
+	font-weight: 500;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
 }
 
 @utility animate-shrink-horizontal {
-  animation: shrinkHorizontal 4000ms linear forwards;
+	animation: shrinkHorizontal 4000ms linear forwards;
 }
 
 @theme inline {
-  --shadow-nadal: 4px 4px 30px 0px rgba(0, 0, 0, 0.10);
-  --shadow-cards: 8px 8px 20px 0px rgba(0, 0, 0, 0.08);
+	--shadow-nadal: 4px 4px 30px 0px rgba(0, 0, 0, 0.1);
+	--shadow-cards: 8px 8px 20px 0px rgba(0, 0, 0, 0.08);
 
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+	--color-red-primary: var(--red-primary);
+	--color-blue-primary: var(--blue-primary);
+	--color-green-primary: var(--green-primary);
+
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--font-sans: var(--font-geist-sans);
+	--font-mono: var(--font-geist-mono);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #ffff;
-    --foreground: #0a0a0a;
-  }
+	:root {
+		--red-primary: #ff5e77;
+		--blue-primary: #3fa9ff;
+		--green-primary: #5acc05;
+
+		--background: #ffff;
+		--foreground: #0a0a0a;
+	}
 }
 
 @keyframes shrinkHorizontal {
-  from { transform: translateX(0); }
-  to { transform: translateX(-100%); }
+	from {
+		transform: translateX(0);
+	}
+	to {
+		transform: translateX(-100%);
+	}
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+	background: var(--background);
+	color: var(--foreground);
+	font-family: Arial, Helvetica, sans-serif;
 }
