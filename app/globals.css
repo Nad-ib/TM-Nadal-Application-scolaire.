@@ -3,6 +3,11 @@
 :root {
 	--background: #ffffff;
 	--foreground: #171717;
+
+	--red-primary: #ff5e77;
+	--blue-primary: #3fa9ff;
+	--green-primary: #5acc05;
+	--gray-primary: #999999;
 }
 
 @utility second-font {
@@ -24,6 +29,7 @@
 	--color-red-primary: var(--red-primary);
 	--color-blue-primary: var(--blue-primary);
 	--color-green-primary: var(--green-primary);
+	--color-gray-primary: var(--gray-primary);
 
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
@@ -33,10 +39,6 @@
 
 @media (prefers-color-scheme: dark) {
 	:root {
-		--red-primary: #ff5e77;
-		--blue-primary: #3fa9ff;
-		--green-primary: #5acc05;
-
 		--background: #ffff;
 		--foreground: #0a0a0a;
 	}
@@ -54,5 +56,5 @@
 body {
 	background: var(--background);
 	color: var(--foreground);
-	font-family: Arial, Helvetica, sans-serif;
+	font-family: "Nunito", Arial, Helvetica, sans-serif;
 }

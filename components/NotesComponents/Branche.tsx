@@ -21,7 +21,7 @@ export default function Branche({
 	onIconUpdate,
 }: BrancheProps) {
 	return (
-		<div className="w-full max-w-md p-5 bg-white rounded-xl border border-gray-100 shadow-sm h-auto flex flex-col">
+		<div className="w-full max-w-md p-5 bg-white rounded-xl  h-auto flex flex-col">
 			<BranchHeadLine
 				branchId={id}
 				icon={icon}

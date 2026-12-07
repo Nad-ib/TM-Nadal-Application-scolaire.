@@ -17,9 +17,9 @@ export default function Login() {
 
     const handleSignIn = async (e?: React.FormEvent) => {
         if (e) e.preventDefault();
-        
+
         if (!email || !password) {
-            setMessage("Veuillez remplir tous les champs");
+            setMessage("Veuillez remplir tous les champs.");
             return;
         }
 
@@ -27,15 +27,19 @@ export default function Login() {
         setMessage("");
 
         const { error } = await supabase.auth.signInWithPassword({
-            email: email,
-            password: password,
+            email,
+            password,
         });
 
         if (error) {
-            setMessage("Erreur : " + error.message);
+            const errorMsg =
+                error.message === "Invalid login credentials"
+                    ? "E-mail ou mot de passe incorrect."
+                    : error.message;
+            setMessage(errorMsg);
             setLoading(false);
         } else {
-            setMessage("Connexion réussie ! Redirection...");
+            setMessage("Connexion réussie. Redirection...");
             setTimeout(() => {
                 window.location.href = "/dashboard";
             }, 500);
@@ -43,57 +47,66 @@ export default function Login() {
     };
 
     return (
-        <div className="min-h-screen bg-white md:bg-slate-50/40 select-none antialiased flex flex-col justify-center items-center">
-            <div className="w-full max-w-md bg-white md:border md:border-slate-200/60 md:rounded-3xl p-6 sm:p-8 flex flex-col justify-between min-h-screen md:min-h-0 md:h-auto gap-12 md:shadow-2xl md:shadow-slate-100/80">
-                
-                <form onSubmit={handleSignIn} className="flex flex-col gap-8 mt-6 md:mt-0 grow justify-center md:justify-start">
-                    <HeaderComponents
-                        name="Sign in"
-                        message="Welcome back you've been missed"
-                    />
-                    
-                    <div className="flex flex-col gap-5">
+        <main className="min-h-dvh w-full bg-neutral-50 text-neutral-900 select-none antialiased flex flex-col justify-center items-center px-4 py-8">
+            <div className="w-full max-w-md bg-white rounded-2xl border border-neutral-200/80 shadow-xs p-6 sm:p-8 flex flex-col gap-7">
+                <form onSubmit={handleSignIn} className="flex flex-col gap-6">
+                    <div className="flex flex-col gap-2">
+                        <span className="text-xs font-bold uppercase tracking-widest text-[#43467F]">
+                            Vektor6
+                        </span>
+                        <HeaderComponents
+                            name="Connexion"
+                            message="Suivi de notes, moyennes exactes et bilan de promotion."
+                        />
+                    </div>
+
+                    <div className="flex flex-col gap-4">
                         <ConnexionInput
-                            label="Email"
+                            label="E-mail"
                             role="email"
-                            name="Enter Email"
+                            name="nom@exemple.com"
                             value={email}
                             onChange={setEmail}
                         />
                         <ConnexionInput
-                            label="Password"
+                            label="Mot de passe"
                             role="password"
-                            name="Enter password"
+                            name="••••••••"
                             icon="eye-off"
                             value={password}
                             onChange={setPassword}
                         />
                     </div>
-                    
-                    <div className="flex flex-col gap-5 mt-2">
-                        <Sign 
-                            name={loading ? "Connexion..." : "Sign In"} 
+
+                    <div className="flex flex-col gap-4 pt-1">
+                        <Sign
+                            name={loading ? "Connexion..." : "Se connecter"}
                         />
-                        
+
                         {message && (
-                            <div className={`text-center text-xs font-bold tracking-tight px-4 py-3 rounded-2xl border transition-all animate-in fade-in zoom-in-95 duration-200 ${
-                                message.includes("réussie") 
-                                    ? "bg-green-50 text-green-600 border-green-100" 
-                                    : "bg-red-50 text-red-600 border-red-100"
-                            }`}>
+                            <div
+                                className={`text-center text-xs font-medium px-3.5 py-2.5 rounded-xl border transition-all ${
+                                    message.includes("réussie")
+                                        ? "bg-emerald-50/80 text-emerald-800 border-emerald-200/80"
+                                        : "bg-red-50/70 text-red-800 border-red-200/70"
+                                }`}
+                            >
                                 {message}
                             </div>
                         )}
-                        
+
                         <BreakLine />
                         <ButtonLine />
                     </div>
                 </form>
-                
-                <div className="pb-6 md:pb-0 pt-4 border-t border-slate-100/80 w-full flex justify-center mt-auto md:mt-0">
-                    <LinkConnexion href="/register" name="Don't have an account? Sign Up" />
+
+                <div className="pt-4 border-t border-neutral-100 w-full flex justify-center">
+                    <LinkConnexion
+                        href="/register"
+                        name="Pas encore de compte ? S'inscrire"
+                    />
                 </div>
             </div>
-        </div>
+        </main>
     );
 }
