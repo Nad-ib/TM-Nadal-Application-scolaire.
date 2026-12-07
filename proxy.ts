@@ -4,7 +4,11 @@ import { NextResponse, type NextRequest } from "next/server";
 export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
 
-    if (url.pathname.startsWith("/api/")) {
+    if (
+        url.pathname.startsWith("/api/") ||
+        url.pathname === "/sitemap.xml" ||
+        url.pathname === "/robots.txt"
+    ) {
         return NextResponse.next();
     }
 
@@ -67,5 +71,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
     matcher:
-        "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+        "/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
 };
