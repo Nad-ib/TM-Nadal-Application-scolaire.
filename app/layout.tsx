@@ -51,7 +51,7 @@ export const metadata: Metadata = {
 		follow: true,
 	},
 	verification: {
-		google: "COLLE_ICI_TON_CODE_GOOGLE_SEARCH_CONSOLE",
+		google: "vsUlD5W7CsXjYYJv0sONng8TadPQn5k1xHeJbdkGwh0",
 	},
 };
 
