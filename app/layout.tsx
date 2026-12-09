@@ -22,15 +22,30 @@ const nunito = Nunito({
 	variable: "--font-nunito",
 });
 
+const siteUrl = "https://tm-nadal-application-scolaire.vercel.app";
+
+const jsonLd = {
+	"@context": "https://schema.org",
+	"@type": "WebSite",
+	name: "Vektor6",
+	alternateName: ["Vektor 6", "vektor6", "vektor 6"],
+	url: siteUrl,
+};
+
 export const metadata: Metadata = {
+	metadataBase: new URL(siteUrl),
+	alternates: {
+		canonical: "/",
+	},
 	title: {
-		default: "Vektor6 — Suivi de notes, moyennes et objectifs",
+		default: "Vektor6 (Vektor 6) — Suivi de notes, moyennes et objectifs",
 		template: "%s | Vektor6",
 	},
 	description:
-		"Calcule tes moyennes exactes, suis tes objectifs de promotion et garde une vue claire sur tes résultats scolaires.",
+		"Vektor6 (Vektor 6) : calcule tes moyennes exactes, suis tes objectifs de promotion et garde une vue claire sur tes résultats scolaires.",
 	keywords: [
 		"Vektor6",
+		"Vektor 6",
 		"calcul moyenne",
 		"suivi notes",
 		"bilan promotion",
@@ -38,10 +53,10 @@ export const metadata: Metadata = {
 		"app scolaire",
 	],
 	openGraph: {
-		title: "Vektor6 — Suivi de notes et moyennes",
+		title: "Vektor6 (Vektor 6) — Suivi de notes et moyennes",
 		description:
-			"Calcule tes moyennes exactes et suis tes objectifs de promotion.",
-		url: "https://tm-nadal-application-scolaire.vercel.app",
+			"Vektor6 (Vektor 6) : calcule tes moyennes exactes et suis tes objectifs de promotion.",
+		url: siteUrl,
 		siteName: "Vektor6",
 		locale: "fr_CH",
 		type: "website",
@@ -63,9 +78,12 @@ export default function RootLayout({
 	return (
 		<html
 			lang="fr"
-			className={`${nunito.variable} ${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-		>
+			className={`${nunito.variable} ${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
 			<body className="min-h-full flex flex-col bg-slate-50/30 text-slate-900">
+				<script
+					type="application/ld+json"
+					dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+				/>
 				{process.env.NODE_ENV === "development" && (
 					<Script
 						src="https://unpkg.com/react-scan/dist/auto.global.js"
